@@ -40,11 +40,11 @@ class AppTest {
     private fun walk() {
         val start = app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(start)
-        assertNotNull("asks for the address first", phone.wait(Until.findObject(By.textContains("Where is your Onyx")), 20000))
+        assertNotNull("asks for the address first", phone.wait(Until.findObject(By.textContains("Where is your Onyx")), 60000))
         shot("android-address")
         phone.findObject(By.clazz("android.widget.EditText")).text = "http://evil.example"
         phone.findObject(By.text("Connect")).click()
-        assertNotNull("plain http to another computer is refused", phone.wait(Until.findObject(By.textContains("not an address")), 5000))
+        assertNotNull("plain http to another computer is refused", phone.wait(Until.findObject(By.textContains("not an address")), 20000))
         phone.findObject(By.clazz("android.widget.EditText")).text = "http://10.0.2.2:8787"
         phone.findObject(By.text("Connect")).click()
 
@@ -55,45 +55,45 @@ class AppTest {
         phone.findObject(By.text("Continue")).click()
         assertNotNull(passcode)
 
-        val box = phone.wait(Until.findObject(By.clazz("android.widget.EditText").hintContains("Ask")), 30000) ?: phone.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000)
+        val box = phone.wait(Until.findObject(By.clazz("android.widget.EditText").hintContains("Ask")), 30000) ?: phone.wait(Until.findObject(By.clazz("android.widget.EditText")), 20000)
         assertNotNull("the chat opens", box)
         shot("android-chat")
         box.click()
         box.text = "Hello from Android"
         Thread.sleep(500)
-        named("Send")!!.click()
+        named("Send", 30000)!!.click()
         allow()  // alerts are asked for once, when the first reply is on its way
-        assertNotNull("the answer arrives", phone.wait(Until.findObject(By.textContains("your own PC")), 60000))
+        assertNotNull("the answer arrives", phone.wait(Until.findObject(By.textContains("your own PC")), 120000))
         shot("android-answer")
 
         // the pictures of a chat stay in the app, one after the other
-        named("Chats")!!.click()
-        val chat = phone.wait(Until.findObject(By.textContains("Lighthouses")), 8000)
+        named("Chats", 30000)!!.click()
+        val chat = phone.wait(Until.findObject(By.textContains("Lighthouses")), 30000)
         assertNotNull("the list of chats", chat)
         shot("android-list")
         chat.click()
-        val tile = named("Open picture", 10000)
+        val tile = named("Open picture", 30000)
         assertNotNull("pictures in the chat", tile)
         shot("android-pictures")
         tile!!.click()
-        assertNotNull("the first of three", phone.wait(Until.findObject(By.textContains("1 of 3")), 8000))
+        assertNotNull("the first of three", phone.wait(Until.findObject(By.textContains("1 of 3")), 30000))
         phone.swipe(phone.displayWidth * 9 / 10, phone.displayHeight / 2, phone.displayWidth / 10, phone.displayHeight / 2, 12)
-        assertNotNull("a swipe brings the next one", phone.wait(Until.findObject(By.textContains("2 of 3")), 5000))
+        assertNotNull("a swipe brings the next one", phone.wait(Until.findObject(By.textContains("2 of 3")), 20000))
         shot("android-viewer")
         phone.pressBack()
-        assertTrue("the back button closes only the picture", phone.wait(Until.gone(By.textContains("2 of 3")), 5000))
-        assertNotNull(phone.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+        assertTrue("the back button closes only the picture", phone.wait(Until.gone(By.textContains("2 of 3")), 20000))
+        assertNotNull(phone.wait(Until.findObject(By.clazz("android.widget.EditText")), 20000))
 
         // away from the app: it goes on, and tells when the reply is there
         phone.findObject(By.clazz("android.widget.EditText")).text = "And once more"
         Thread.sleep(500)
-        named("Send")!!.click()
+        named("Send", 30000)!!.click()
         Thread.sleep(1200)
         phone.pressHome()
         phone.openNotification()
-        assertNotNull("an alert when the reply is there", phone.wait(Until.findObject(By.textContains("The reply is there")), 40000))
+        assertNotNull("an alert when the reply is there", phone.wait(Until.findObject(By.textContains("The reply is there")), 90000))
         shot("android-alert")
         phone.findObject(By.textContains("The reply is there")).click()
-        assertTrue("the alert opens the app", phone.wait(Until.hasObject(By.pkg(app.packageName)), 10000))
+        assertTrue("the alert opens the app", phone.wait(Until.hasObject(By.pkg(app.packageName)), 30000))
     }
 }

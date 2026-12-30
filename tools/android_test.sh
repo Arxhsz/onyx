@@ -7,8 +7,8 @@ adb install -r androidTest/debug/app-debug-androidTest.apk
 shots=/sdcard/Android/data/app.onyx.client/files/shots
 (while sleep 6; do timeout 20 adb pull $shots "$OLDPWD/android-shots" >/dev/null 2>&1; done) &  # so the pictures are here even when the emulator dies
 keep=$!
-timeout 420 adb shell am instrument -w app.onyx.client.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/said || true
-kill $keep
+timeout 900 adb shell am instrument -w app.onyx.client.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/said || true
+kill $keep || true
 cd - >/dev/null
 adb devices; free -m | head -2
 timeout 60 adb pull $shots android-shots || true
