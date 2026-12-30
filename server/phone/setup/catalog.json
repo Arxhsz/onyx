@@ -1,0 +1,36 @@
+{
+ "models": [
+  {
+   "slug": "local-model",
+   "display_name": "{NAME}",
+   "description": "A model on this computer.",
+   "context_window": 196608,
+   "max_context_window": 196608,
+   "effective_context_window_percent": 95,
+   "auto_compact_token_limit": 170000,
+   "shell_type": "default",
+   "visibility": "list",
+   "supported_in_api": true,
+   "priority": 0,
+   "truncation_policy": {
+    "mode": "bytes",
+    "limit": 24000
+   },
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "base_instructions": "You are a coding agent working on the user's Windows PC. The shell is PowerShell. Use the tools to read files, edit them and run commands before you answer. Never invent command output. After a tool result comes back, explain briefly what you found.",
+   "include_skills_usage_instructions": false,
+   "include_plugin_usage_instructions": false,
+   "include_apps_usage_instructions": false,
+   "supports_search_tool": false,
+   "support_verbosity": false,
+   "supports_parallel_tool_calls": false,
+   "supports_reasoning_summaries": false,
+   "supported_reasoning_levels": [],
+   "default_reasoning_level": null,
+   "experimental_supported_tools": []
+  }
+ ]
+}

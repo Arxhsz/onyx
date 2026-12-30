@@ -1,0 +1,129 @@
+{
+ "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+ "vault": "0123456789abcdef0123456789abcdef",
+ "entry": "00ff00ff00ff00ff00ff00ff00ff00ff",
+ "version": 7,
+ "join": "abababababababababababababababab",
+ "card": {
+  "sealed": "AAAAAAAAAAAAAAAAdZ7et9tIoYcoisVaf0X/u/5jdD1J7AUNur6RwaCWLiYnOoqcbYB7sPBcFNUxUcLYiythxAoYMsAjlAUGEUImkJ0fTTC+/jWasuSjq3MKK/YwN2u1AIowMlHUNnnefbzZthErf00ynMV8VwVb7gbHX0JdlKUtjnQNMoof9O79DQ==",
+  "plain": {
+   "kind": "login",
+   "name": "Beispiel Größe 🫖",
+   "sites": [
+    "https://example.com"
+   ],
+   "user": "mia@example.com"
+  }
+ },
+ "secret": {
+  "sealed": "AQEBAQEBAQEBAQEBDOGWUAv3DRL2bkc6dggm9apD/b7w7zusMH90n+pmjFWMikB+urR4H3gAmbBGwP1SscVqeTmQ3XeRH0pbtACn/ygANMinH+lPx0BPhX5sZo+91I20x/xjo0tT",
+  "plain": {
+   "secret": "not-a-real-pässword \"1\"",
+   "notes": "two\nlines",
+   "otp": ""
+  }
+ },
+ "recovery": {
+  "code": "0123-4567-89AB-CDEF-GHJK-MNPQ-RSTV",
+  "salt": "ZGVmZ2hpamtsbW5vcHFycw==",
+  "sealed": "AgICAgICAgICAgICg1r/1X0MAiCXs0MYU3KGD+Gd+JUSUSuRxHDeLrQCX54PzWUf+o0olY1fpSuGkHGC"
+ },
+ "joining": {
+  "code": "wxyz o1il 2345 6789",
+  "salt": "ZGVmZ2hpamtsbW5vcHFycw==",
+  "sealed": "AwMDAwMDAwMDAwMD+tU9hIK9hDdWR3lGN2sM9nfeIUKbFL7m1Yn5OPdZYXiRpbxM9Rjp0hFhivk29+e3"
+ },
+ "addresses": [
+  [
+   "https://Example.COM/login?x=1",
+   "https://example.com"
+  ],
+  [
+   "example.com",
+   "https://example.com"
+  ],
+  [
+   "https://example.com:443/",
+   "https://example.com"
+  ],
+  [
+   "https://example.com:8443",
+   "https://example.com:8443"
+  ],
+  [
+   "https://bücher.example/",
+   "https://xn--bcher-kva.example"
+  ],
+  [
+   "http://localhost:3000/a",
+   "http://localhost:3000"
+  ],
+  [
+   "http://127.0.0.1",
+   "http://127.0.0.1"
+  ],
+  [
+   "https://[::1]:8080/",
+   "https://[::1]:8080"
+  ],
+  [
+   "https://example.com./",
+   "https://example.com"
+  ],
+  [
+   "https://user:pw@example.com/",
+   "https://example.com"
+  ],
+  [
+   "http://example.com",
+   null
+  ],
+  [
+   "javascript:alert(1)",
+   null
+  ],
+  [
+   "file:///c:/x",
+   null
+  ],
+  [
+   "android://abc@com.example/",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "https://",
+   null
+  ],
+  [
+   "https://example.com@evil.test/",
+   "https://evil.test"
+  ],
+  [
+   "about:blank",
+   null
+  ]
+ ],
+ "hello": {
+  "public": "MIIBCgKCAQEAwy7OpzdX4R1japtQxQCdCRu/N8nzShpLjfbd7JaUigktQ7iQciu7+FpmMQdUz+2fjA/u7rraWhzRHTkqnd/wGCPLfXE/8ldeGMBCSks83diQkbVcFfXpopKBdB5Fuaut2sBV24WYrO2VtmArOqvpFNxCF9PYHqI/78ptO919lmZDNQTsbAWmJHbpoas8FLsJ/Wj5kcBeKHY3SAB1lA3SV01WVweajKi/P9rrF8qhuZDpULKeRaCEhvXaE+3zC+6M9EKbNo8msxHeKXXist9b8yBw0TutySGotncU0MkyjFVZE4MbvnUPApIbJqbVjw2rV6rJjNe5a+ALsANkTFPTcwIDAQAB",
+  "challenge": "MjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFE=",
+  "signature": "LcgHf/P243FLnr49jjgn/PEI1Lt6Clw+YnvsRd58UxC1K8ppYBKHUMEVIBwHJmzpIIcbd72X3NTK+S0I5oh3o5hetv68nr1UbDQIj9Hia4N8Nf6j/IX/cDWHR0s+HiwjGPDmSLMO5En1OPDNhwFlqj6bu/hD0cYWj7F3Uei0IXcInHhvDWHTpNDnB/MyVWH01ZlLe23crV5NCyWKjGzH2Pj1vIT0QUCyzZoueDf+JfZMIdTKY39i7aAVEHPiNbn9/5mF4i8KydL228zD42GbclfIg9L4IYsbIGvGdn/NaxuM+D3s5Mwvna6vekJRstRTLr/q7ZBKsdpzOQAlAuSqSA==",
+  "pss": "o2Ozb9Kw513dNPByTxUOHp4JKzH969Iu67e04OBxiyiQg9QBSgac0cPmt2ynJgLtrldhJ8v4H4Dswe4OLrtndeeErSb657+9/9al9AY6BPE47xynz7Skk2lSLR8xSloPUNQVPvt7W4AYc7KhewAybJgp5cr6RVKbsRBohz0f/bhSqb1uSJ0ZiV9hNKbJERUeaEwgIW9MYxe2WdgwJPPyHslBPRDgEr2xDUuwyGbP+66vNl8koW6PyoX4A1lAGeRaNJYG82BI7aAMoLZpohfPFJF8YphtkwazaNWf/2H7cC70LVrR8uExOyEDMilFSlafFiM/A0aMWOuai6Mg5KaeOg==",
+  "key": "MoAPupLdAedGR+mySmZxyMwHSnq8B1Lv+llPQqFDxOo="
+ },
+ "pairing": {
+  "old_private": "ERERERERERERERERERERERERERERERERERERERERERE=",
+  "old": "e06Qm75//kTEZaIgA31gjuNYl9Me+XLwf3SJLLD3PxM=",
+  "new_private": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
+  "new": "D6poTtKIZ7l/Smot7l34zpdOdrcBjj8iocTPJnhXDyA=",
+  "nonce": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
+  "shared": "ngBAmO/AkdTsJmO06fXP1NcGRXFpC0vql6sUarnzUFY=",
+  "promise": "rD7Yz2M39mU5DVi65Vt7arVj6zgpUE46CG4sj0EIjqg=",
+  "number": "860 429",
+  "salt": "RERERERERERERERERERERA==",
+  "sealed": "BAQEBAQEBAQEBAQE2Bi9K9JoZOx4Dqk2uLm9HH7z/5YFbaR1x+Uo1ySvyLFwmUZ+/WD4572F7Om3meIY"
+ }
+}

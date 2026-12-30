@@ -1,0 +1,64 @@
+# Codex with the model on this computer. Written by the setup of Onyx.
+model = "local-model"
+model_provider = "llamacpp-local"
+model_catalog_json = '{HOME}\.codex\local-models.json'
+model_context_window = {CONTEXT}
+model_auto_compact_token_limit = {COMPACT}
+model_reasoning_effort = "low"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+web_search = "disabled"
+check_for_update_on_startup = false
+
+[model_providers.llamacpp-local]
+name = "llama.cpp local"
+base_url = "http://127.0.0.1:8084/v1"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+stream_idle_timeout_ms = 3600000
+
+[features]
+plugins = false
+apps = false
+
+[mcp_servers.web]
+command = '{ROOT}\tools-venv\Scripts\python.exe'
+args = ['{ROOT}\web_mcp.py']
+tool_timeout_sec = 60
+
+[mcp_servers.web.tools.web_fetch]
+approval_mode = "prompt"
+
+[mcp_servers.node_repl]
+enabled = false
+
+[mcp_servers.browser]
+command = '{NODE}'
+args = ['{ROOT}\browser\node_modules\@playwright\mcp\cli.js', '--browser', 'msedge', '--isolated', '--image-responses', 'allow', '--output-dir', '{HOME}\codex-workspace\browser-output']
+startup_timeout_sec = 60
+tool_timeout_sec = 120
+disabled_tools = ["browser_run_code_unsafe"]
+default_tools_approval_mode = "prompt"
+
+[mcp_servers.desk]
+command = '{ROOT}\tools-venv\Scripts\python.exe'
+args = ['{ROOT}\desk_mcp.py']
+startup_timeout_sec = 30
+tool_timeout_sec = 1200
+default_tools_approval_mode = "prompt"
+
+[mcp_servers.desk.tools.read_document]
+approval_mode = "approve"
+
+[mcp_servers.desk.tools.transcribe_audio]
+approval_mode = "approve"
+
+[mcp_servers.desk.tools.speak]
+approval_mode = "approve"
+
+[mcp_servers.desk.tools.generate_image]
+approval_mode = "approve"
+
+[projects.'{HOME}\codex-workspace']
+trust_level = "trusted"

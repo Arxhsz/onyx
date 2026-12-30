@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>OnyxShareGroup</key>
+	<string>$(AppIdentifierPrefix)app.onyx.shared</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>OnyxDance0.ttf</string>
+		<string>OnyxDance1.ttf</string>
+		<string>OnyxDance2.ttf</string>
+		<string>OnyxDance3.ttf</string>
+		<string>OnyxDance4.ttf</string>
+		<string>OnyxDance5.ttf</string>
+		<string>OnyxWords0.ttf</string>
+		<string>OnyxWords1.ttf</string>
+		<string>OnyxWords2.ttf</string>
+		<string>OnyxLight.ttf</string>
+		<string>OnyxVoiceListen.ttf</string>
+		<string>OnyxVoiceSpeak.ttf</string>
+		<string>OnyxVoiceThink.ttf</string>
+		<string>OnyxPage0.ttf</string>
+		<string>OnyxPage1.ttf</string>
+		<string>OnyxLast0.ttf</string>
+		<string>OnyxLast1.ttf</string>
+		<string>OnyxLast2.ttf</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>Onyx</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+</dict>
+</plist>

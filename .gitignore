@@ -1,0 +1,23 @@
+__pycache__/
+node_modules/
+tools-venv/
+target/
+build/
+buildtest/
+dist/
+.gradle/
+local.properties
+*.log
+*.jsonl
+*.keystore
+xcuserdata/
+.DS_Store
+# made by the setup on your own PC; they hold your choices and sign-ins
+server/onyx.json
+server/model-*.cmd
+server/engines/
+server/chat-cache/
+server/browser-profile/
+server/onyx-signins.json
+server/mode.txt
+server/context-counts.json

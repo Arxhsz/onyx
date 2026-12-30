@@ -1,0 +1,9 @@
+set -e
+cd apps/android/app/build/outputs/apk
+adb install -r debug/app-debug.apk
+adb install -r androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w app.onyx.client.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/said
+cd - >/dev/null
+adb pull /sdcard/Android/data/app.onyx.client/files/shots android-shots || true
+adb logcat -d -s AndroidRuntime:E chromium:W | tail -30
+grep -q "^OK (" /tmp/said

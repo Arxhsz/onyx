@@ -1,0 +1,241 @@
+// The setup page: what you want Onyx for, what this computer can do, which models fit, getting them, your passcode, and the start.
+const $ = id => document.getElementById(id);
+const el = (tag, words, kind) => { const e = document.createElement(tag); if (words !== undefined) e.textContent = words; if (kind) e.className = kind; return e; };
+const KINDS = {chat: ['Chat', 'Talking, questions, writing, looking things up on the web'], coding: ['Coding', 'Writing and changing programs and files on this computer'], image: ['Images', 'Making and changing pictures from a description']};
+const key = new URLSearchParams(location.hash.slice(1)).get('code') || sessionStorage.setupCode || '';
+if (key) { sessionStorage.setupCode = key; history.replaceState(null, '', location.pathname); }
+const wanted = new Set(), lists = {}, chosen = {};  // chosen: {kind: a model}; for coding, 'same' means the one for chat
+let pc = null, step = 0, folder = '', passcode = '', timer = 0;
+
+const gb = n => n >= 1e12 ? (n / 2 ** 40).toFixed(1) + ' TB' : (n / 2 ** 30).toFixed(n < 10 * 2 ** 30 ? 1 : 0) + ' GB';
+async function ask(what) {
+  let reply;
+  try { reply = await fetch('/setup/ask', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Setup-Code': key}, body: JSON.stringify(what)}); }
+  catch { throw new Error('This page has lost the setup program. Is its window still open?'); }
+  if (reply.status === 401) throw new Error(pc?.running === undefined ? 'Open this page with the link from the setup window, or sign in to Onyx first.' : 'You are signed out. Sign in to Onyx again.');
+  const body = await reply.json();
+  if (body.error) throw new Error(body.error);
+  return body;
+}
+
+function show(title, about, ...parts) { $('page').replaceChildren(el('h1', title), ...(about ? [el('p', about)] : []), ...parts.filter(Boolean)); }
+function foot(words, action, back, off) {
+  const row = el('div');
+  if (back) { const b = el('button', 'Back', 'link'); b.onclick = back; row.append(b); }
+  if (words) { const go = el('button', words, 'go'); go.id = 'go'; go.disabled = !!off; go.onclick = action; row.append(go); }
+  $('foot').replaceChildren(row);
+}
+function at(n) {
+  step = n; clearTimeout(timer);
+  const count = pc?.running ? 4 : 5;
+  $('steps').replaceChildren(...Array.from({length: count}, (_, i) => el('li', undefined, i <= n ? 'done' : '')));
+  scrollTo(0, 0);
+}
+function card(role, on, title, about, size, press) {
+  const b = el('button', undefined, 'card'), words = el('span', undefined, 'words');
+  b.setAttribute('role', role); b.setAttribute('aria-checked', on);
+  words.append(el('b', title)); if (about) words.append(el('small', about));
+  b.append(el('span', undefined, 'mark'), words); if (size) b.append(el('span', size, 'size'));
+  b.onclick = press; return b;
+}
+const trouble = e => { const p = el('p', e.message, 'warn'); p.setAttribute('role', 'alert'); return p; };
+
+function kinds() {
+  at(0);
+  show('What do you want Onyx for?', 'Pick one, two or all of them. You can add the others later in Settings.', ...Object.entries(KINDS).map(([kind, [name, about]]) =>
+    card('checkbox', wanted.has(kind), name, about, pc?.now?.[kind] || (kind === 'image' ? pc?.pictures : pc?.running) ? 'Set up' : '', () => { wanted.has(kind) ? wanted.delete(kind) : wanted.add(kind); kinds(); })));
+  if (pc?.back) {
+    const b = el('button', 'Go back to the models from before', 'link');
+    b.onclick = async () => { b.disabled = true; try { await ask({do: 'back'}); again('Your earlier models are chosen again.'); } catch (e) { $('page').append(trouble(e)); } };
+    $('page').append(b);
+  }
+  foot('Next', models, pc?.running ? () => { location.href = '/'; } : null, !wanted.size);
+}
+
+const speed = m => ({fast: 'Fast here', good: 'Good speed here', slow: 'Slow here', no: ''})[m.how] || '';
+const order = () => Object.keys(KINDS).filter(k => wanted.has(k));
+
+function row(kind, m, best) {
+  const parts = [best ? 'Recommended' : '', m.here ? 'Already on this computer' : m.tag, speed(m) + (m.speed ? `, about ${m.speed} words a second` : ''), m.eye || m.mmproj ? 'Sees pictures' : ''].filter(Boolean);
+  const b = card('radio', chosen[kind]?.id === m.id, m.name, m.why || parts.join(' · '), gb(m.size), () => { chosen[kind] = m; models(); });
+  b.disabled = !!m.why;
+  return b;
+}
+
+async function find(kind) {
+  const mine = lists[kind] = {models: [], busy: true};
+  try {
+    mine.models = (await ask({do: 'find', kind, folder})).models;
+    if (!mine.models.length) mine.problem = 'Nothing fits this computer. You can still name a model of your own.';
+  } catch (e) { mine.problem = e.message; }
+  mine.busy = false;
+  if (!chosen[kind] && mine.models.length) chosen[kind] = mine.models[0];
+  if (step === 1) models();
+}
+
+async function mine() {
+  lists.here = {models: [], busy: true};
+  try { lists.here.models = (await ask({do: 'mine'})).models; } catch (e) { lists.here.problem = e.message; }
+  lists.here.busy = false;
+  if (step === 1) models();
+}
+
+function models() {
+  const top = step === 1 ? scrollY : 0;
+  at(1);
+  const card0 = pc.cards[0], facts = el('dl', undefined, 'facts');
+  for (const [name, value] of [['Processor', pc.processor], ['Memory', gb(pc.memory)], ['Graphics card', card0 ? `${card0.name}, ${gb(card0.memory)}` : 'None for models, so the processor does the work'], ['Free space', gb(Math.max(...pc.drives.map(d => d.free), 0))]])
+    facts.append(el('dt', name), el('dd', value));
+  const parts = [facts];
+  if (!lists.here) mine();
+  for (const kind of order()) {
+    const both = kind === 'coding' && wanted.has('chat');
+    parts.push(el('h2', wanted.size > 1 ? KINDS[kind][0] : 'Models that fit'));
+    if (both && chosen.coding === undefined) chosen.coding = 'same';
+    const group = el('div'); group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', KINDS[kind][0]);
+    if (both) group.append(card('radio', chosen.coding === 'same', 'The same model as for chat', 'Changing between chat and coding takes no time', '', () => { chosen.coding = 'same'; models(); }));
+    if (!lists[kind]) find(kind);
+    const list = lists[kind], extra = (lists[kind + ' own']?.models || []);
+    if (list.busy) group.append(el('div', 'Looking for the best abliterated models for this computer…', 'wait'));
+    if (list.problem) group.append(el('p', list.problem, 'warn'));
+    const known = new Set(), one = (m, best) => { if (!known.has(m.id)) { known.add(m.id); group.append(row(kind, m, best === true)); } };
+    extra.forEach(m => one(m)); list.models.forEach((m, i) => one(m, i === 0));
+    if (kind !== 'image') {
+      lists.here.models.slice(0, 12).forEach(m => one(m));
+      const line = el('div', undefined, 'line'), box = el('input'), go = el('button', 'Add', 'soft'), note = el('p');
+      box.placeholder = 'Another model: huggingface.co link, or a file on this computer'; box.setAttribute('aria-label', 'Another model'); box.value = lists[kind + ' words'] || ''; box.spellcheck = false;
+      box.oninput = () => { lists[kind + ' words'] = box.value; };
+      go.onclick = async () => {
+        if (!box.value.trim()) return box.focus();
+        go.disabled = true; note.className = 'wait'; note.textContent = 'Checking whether it runs here…';
+        try {
+          const found = (await ask({do: 'given', kind, words: box.value, folder})).models, good = found.find(m => !m.why);
+          lists[kind + ' own'] = {models: [...found, ...extra]}; if (good) chosen[kind] = good; lists[kind + ' words'] = ''; models();
+        } catch (e) { note.className = 'warn'; note.textContent = e.message; go.disabled = false; }
+      };
+      box.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+      line.append(box, go); group.append(line, note);
+    }
+    parts.push(group);
+  }
+  show('Models for this computer', 'The first one is the best that fits. Bigger models know more, smaller ones answer sooner.', ...parts);
+  if (top) { $('page').querySelectorAll(':scope > *').forEach(e => { e.style.animation = 'none'; }); scrollTo(0, top); }
+  foot('Next', review, kinds, !order().every(k => chosen[k]));
+}
+
+function picks() { const out = {}; for (const k of order()) out[k] = chosen[k] === 'same' ? chosen.chat : chosen[k]; return out; }
+
+function review() {
+  at(2);
+  const picked = picks(), get = new Map();
+  for (const m of Object.values(picked)) if (!m.here) get.set(m.id, m.size);
+  const total = [...get.values()].reduce((a, b) => a + b, 0), facts = el('dl', undefined, 'facts');
+  for (const [k, m] of Object.entries(picked)) facts.append(el('dt', KINDS[k][0]), el('dd', `${m.name}${m.tag ? ' ' + m.tag : ''}, ${m.here ? 'already here' : gb(m.size)}`));
+  const label = el('label', 'Save the models in'), box = el('input', undefined, 'field'); box.id = 'folder'; label.htmlFor = 'folder'; box.value = folder || pc.store; box.spellcheck = false; box.onchange = () => { folder = box.value.trim(); };
+  show('Ready to download', total ? `This downloads about ${gb(total)}, and the program that runs the models if it is not here yet. You can stop and go on later; nothing is downloaded twice.` : 'Your models are here already. Only the program that runs them is downloaded if it is missing.', facts, ...(total ? [label, box] : []));
+  foot(total ? 'Download and set up' : 'Set up', begin, models);
+}
+
+async function begin() {
+  $('go').disabled = true;
+  folder = $('folder')?.value.trim() || folder;
+  const chosenNow = Object.fromEntries(Object.entries(picks()).map(([k, m]) => [k, m.here ? {here: true, file: m.file, name: m.name, mmproj: m.mmproj} : {id: m.id}]));
+  try { await ask({do: 'start', chosen: chosenNow, folder}); getting(); } catch (e) { $('page').append(trouble(e)); $('go').disabled = false; }
+}
+
+const left = s => s == null ? '' : s < 90 ? 'about a minute left' : s < 5400 ? `about ${Math.round(s / 60)} minutes left` : `about ${(s / 3600).toFixed(1)} hours left`;
+function getting() {
+  at(3);
+  const percent = el('div', '0%', 'percent'), bar = el('div', undefined, 'bar'), fill = el('i'), under = el('div', undefined, 'under'), what = el('span', 'Starting'), rate = el('span'), problem = el('p', undefined, 'warn');
+  bar.append(fill); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Download'); under.append(what, rate); problem.hidden = true;
+  const parts = [percent, bar, under, problem];
+  if (!pc.running) parts.push(...secret());
+  show('Getting everything', pc.running ? 'You can close this page and keep using Onyx. Come back here to see how far it is.' : 'You can use this time to choose your passcode.', ...parts);
+  foot('Next', finish, null, true);
+  const stop = el('button', 'Stop', 'link'); stop.onclick = async () => { stop.disabled = true; try { await ask({do: 'stop'}); } catch {} };
+  $('foot').firstChild.prepend(stop);
+  (async function look() {
+    let j; try { j = await ask({do: 'state'}); } catch (e) { problem.hidden = false; problem.textContent = e.message; timer = setTimeout(look, 3000); return; }
+    const share = j.stage === 'done' ? 100 : j.total ? Math.min(99, Math.floor(100 * j.done / j.total)) : 0;
+    percent.textContent = share + '%'; fill.style.width = share + '%'; bar.setAttribute('aria-valuenow', share);
+    what.textContent = j.what || ''; rate.textContent = j.stage === 'getting' && j.total ? [`${gb(j.done)} of ${gb(j.total)}`, left(j.left)].filter(Boolean).join(' · ') : '';
+    const broke = j.stage === 'failed' || j.stage === 'stopped';
+    problem.hidden = !j.problem; problem.textContent = j.problem || '';
+    if (broke) { foot('Try again', review, null); if (!order().length) foot('Start over', kinds, null); return; }
+    getting.done = j.stage === 'done'; ready();
+    if (getting.done) { stop.remove(); return; }
+    timer = setTimeout(look, 1000);
+  })();
+}
+
+function secret() {
+  const one = el('input', undefined, 'field'), two = el('input', undefined, 'field'), a = el('label', 'Your passcode, 8 characters or more'), b = el('label', 'The same again'), note = el('p', 'You sign in with it on every device. It is only kept on this computer, and nobody can look it up for you.');
+  one.type = two.type = 'password'; one.id = 'one'; two.id = 'two'; a.htmlFor = 'one'; b.htmlFor = 'two'; one.autocomplete = two.autocomplete = 'new-password'; one.value = two.value = passcode;
+  one.oninput = two.oninput = () => { passcode = one.value.length >= 8 && one.value === two.value ? one.value : ''; note.textContent = one.value && one.value.length < 8 ? 'It needs at least 8 characters.' : two.value && one.value !== two.value ? 'The two are not the same yet.' : 'You sign in with it on every device. It is only kept on this computer, and nobody can look it up for you.'; ready(); };
+  return [a, one, b, two, note];
+}
+function ready() { if ($('go') && step === 3) $('go').disabled = !getting.done || !pc.running && !passcode; }
+
+function again(words) {
+  at(3);
+  show('All set', words + ' Onyx has to restart once to use them. A reply that is still being written is finished first.');
+  foot('Restart Onyx', async () => {
+    $('go').disabled = true;
+    try {
+      const r = await (await fetch('/power', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({on: false, restart: true, when: 'done'})})).json();
+      if (r.error) throw new Error(r.error);
+      location.href = '/';
+    } catch (e) { $('page').append(trouble(e)); $('go').disabled = false; }
+  }, () => { location.href = '/'; });
+}
+
+async function finish() {
+  if (pc.running) return again('Your new models are there.');
+  at(4);
+  const start = card('checkbox', false, 'Start Onyx with Windows', 'It is then ready whenever this computer is on', '', () => { const on = start.getAttribute('aria-checked') !== 'true'; start.setAttribute('aria-checked', on); });
+  const net = el('div');
+  show('Your other devices', 'Onyx stays on this computer. With Tailscale, a free private network, your phone and laptop reach it from anywhere, and nobody else does.', net, start);
+  foot('Start Onyx', async () => {
+    $('go').disabled = true;
+    try {
+      if (start.getAttribute('aria-checked') === 'true') await ask({do: 'startup', on: true});
+      const r = await (await fetch('/setup/go', {method: 'POST', headers: {'X-Setup-Code': key}})).json();
+      if (r.error) throw new Error(r.error);
+      starting();
+    } catch (e) { $('page').append(trouble(e)); $('go').disabled = false; }
+  });
+  async function look(open) {
+    net.replaceChildren(el('div', open ? 'Opening the private address…' : 'Looking for Tailscale…', 'wait'));
+    const again = el('button', 'Look again', 'soft'); again.onclick = () => look();
+    try {
+      const n = await ask({do: 'network', open});
+      if (!n.here) { const p = el('p', 'Tailscale is not on this computer. Get it from '), a = el('a', 'tailscale.com/download'); a.href = 'https://tailscale.com/download'; a.target = '_blank'; a.rel = 'noreferrer'; p.append(a, ', sign in, then look again. You can also do this later.'); net.replaceChildren(p, again); }
+      else if (!n.signedIn) net.replaceChildren(el('p', 'Tailscale is here but not signed in. Sign in with its icon beside the clock, then look again.'), again);
+      else if (n.open) { const p = el('p', 'Your address: '); p.append(el('b', n.address)); net.replaceChildren(p, el('p', 'Open it on a device that is signed in to the same Tailscale account.')); }
+      else { const go = el('button', 'Let my devices in', 'soft'); go.onclick = () => look(true); net.replaceChildren(el('p', 'Tailscale is ready.'), go); }
+    } catch (e) { net.replaceChildren(trouble(e), again); }
+  }
+  look();
+}
+
+function starting() {
+  const bar = el('div', undefined, 'bar'), fill = el('i'), note = el('p', 'The model is being loaded. The first time takes the longest.'); bar.append(fill);
+  show('Starting Onyx', '', bar, note); $('foot').replaceChildren();
+  (async function look() {
+    let s = {}; try { s = await (await fetch('/status')).json(); } catch {}
+    if (s.percent) fill.style.width = s.percent + '%';
+    if (s.problem) { note.className = 'warn'; note.textContent = s.problem; }
+    if (s.needsSetup && s.power === 'on') {
+      const r = await (await fetch('/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: key, passcode})})).json();
+      if (r.ok) { sessionStorage.removeItem('setupCode'); location.href = '/?tour'; return; }
+      note.className = 'warn'; note.textContent = r.error; return;
+    }
+    setTimeout(look, 1000);
+  })();
+}
+
+(async () => {
+  show('Looking at this computer', '', el('div', 'One moment', 'wait')); at(0);
+  try { pc = await ask({do: 'computer'}); } catch (e) { show('Set up Onyx', '', trouble(e)); return; }
+  if (pc.job.stage === 'getting') getting(); else kinds();
+})();

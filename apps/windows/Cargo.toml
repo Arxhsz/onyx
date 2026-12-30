@@ -1,0 +1,40 @@
+[package]
+name = "onyx"
+version = "1.0.0"
+edition = "2024"
+build = "build.rs"
+
+[dependencies]
+base64 = "0.23"
+csv = "=1.4.0"
+flate2 = "=1.1.11"
+ring = "=0.17.14"
+url = "=2.5.9"
+zeroize = "=1.9.2"
+eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "default_fonts", "glow"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+raw-window-handle = "0.6.2"
+rfd = "0.18.0"
+serde_json = "1.0.157"
+tungstenite = { version = "0.30.0", features = ["native-tls"] }
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls"] }
+windows = { version = "0.61.3", features = [
+    "Data_Xml_Dom", "Devices_Geolocation", "Foundation", "Media_Control", "UI_Notifications", "Security_Credentials", "Security_Cryptography", "Security_Cryptography_Core", "Storage_Streams", "Win32_Security_Authorization", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_Speech", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
+] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_Security", "Win32_Security_Cryptography",
+    "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Time","Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+drive = []
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true

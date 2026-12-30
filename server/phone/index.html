@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Onyx">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="/icon.png?v=onyx3">
+<link rel="manifest" href="/manifest.webmanifest?v=onyx3" crossorigin="use-credentials">
+<link rel="stylesheet" href="/style.css?v=out1">
+<title>Onyx</title>
+</head>
+<body>
+<div id="boot"></div>
+<form id="login" hidden>
+  <h1>Onyx</h1>
+  <input id="code" placeholder="Setup code" autocapitalize="characters" autocomplete="off">
+  <input id="passcode" type="password" placeholder="Passcode">
+  <button>Continue</button>
+  <p id="loginError" class="error"></p>
+</form>
+<main id="app" hidden>
+  <header>
+    <button type="button" id="menu" class="icon" aria-label="Chats">
+      <svg viewBox="0 0 24 24"><path d="M4 8.5h16M4 15.5h10"/></svg>
+    </button>
+    <div class="heading">
+      <select id="model" aria-label="Model" hidden></select>
+      <span id="title">New chat</span>
+    </div>
+    <select id="mode" aria-label="Access">
+      <option value="safe">Folder</option>
+      <option value="full">Full PC</option>
+    </select>
+    <button type="button" id="globe" class="icon" aria-label="The AI's browser" title="The AI's browser" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.400M12 3.800c2.400 2.300 3.500 5 3.500 8.200s-1.100 5.900-3.500 8.200c-2.400-2.300-3.500-5-3.500-8.200s1.100-5.900 3.500-8.200"/></svg>
+    </button>
+    <button type="button" id="temporary" class="icon" aria-label="Temporary chat" aria-pressed="false" title="Temporary chat: nothing is saved">
+      <svg viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.9A9.6 9.6 0 0 1 12 5.7c5.5 0 9 6.3 9 6.3a16 16 0 0 1-2.6 3.2M6.2 7.8A15.700 15.700 0 0 0 3 12s3.500 6.300 9 6.300c1.500 0 2.800-.400 4-1.100M10 10a2.900 2.900 0 0 0 4 4"/></svg>
+    </button>
+    <button type="button" id="statsButton" class="icon" aria-label="Stats">
+      <svg viewBox="0 0 24 24"><circle class="track" cx="12" cy="12" r="8"/><circle id="ring" cx="12" cy="12" r="8" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 12 12)"/></svg>
+    </button>
+    <button type="button" id="compose" class="icon" aria-label="New chat">
+      <svg viewBox="0 0 24 24"><path d="M11 5H7a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-4"/><path d="M17.5 3.9a1.9 1.9 0 0 1 2.7 2.7L13 13.8l-3.5.8.8-3.5z"/></svg>
+    </button>
+  </header>
+  <div id="scrim"></div>
+  <nav id="drawer" hidden>
+    <div class="searchRow"><input id="search" type="search" placeholder="Search chats" autocomplete="off"><button type="button" id="selectChats">Select</button></div>
+    <button type="button" id="newChat">New chat</button>
+    <button type="button" id="libraryButton">Library</button>
+    <button type="button" id="picturesButton">Pictures</button>
+    <div id="chats"></div>
+    <div id="selectBar" hidden></div>
+    <div class="foot">
+      <button type="button" id="personalButton">Personal</button>
+      <button type="button" id="memoryButton">Memory</button>
+      <button type="button" id="signinsButton">Sign-ins</button>
+      <button type="button" id="alertsButton">Notifications</button>
+      <button type="button" id="themeButton">Appearance</button>
+      <button type="button" id="defaultButton">Default model</button>
+    </div>
+  </nav>
+  <div id="picker" hidden>
+    <div id="where"></div>
+    <div id="dirList"></div>
+    <div class="row"><button type="button" id="cancelDir">Cancel</button><button type="button" id="pinDir" hidden>Pin</button><button type="button" id="useDir" class="primary">Start chat here</button></div>
+  </div>
+  <div id="sheet" hidden>
+    <div class="panel">
+      <div class="top"><strong id="sheetTitle"></strong><button type="button" id="sheetClose">Done</button></div>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+  <section id="log"></section>
+  <section id="surf" hidden aria-label="Browser, code and files">
+    <div id="deskRow"><div id="deskTabs" role="tablist"></div><button type="button" class="icon" id="deskAdd" aria-label="New page"><svg viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13"/></svg></button><button type="button" class="icon" id="surfClose" aria-label="Hide this side"><svg viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></svg></button></div>
+    <div id="deskBody" hidden></div>
+    <form id="surfBar">
+      <button type="button" class="icon" id="surfBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.500 6l-6 6 6 6"/></svg></button>
+      <button type="button" class="icon" id="surfForward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9.500 6l6 6-6 6"/></svg></button>
+      <button type="button" class="icon" id="surfReload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.900L19 9M19 4.500V9h-4.500"/></svg></button>
+      <input id="surfUrl" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Address">
+    </form>
+    <div id="surfPage"><canvas id="surfImage" hidden></canvas><textarea id="surfKeys" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><p id="surfEmpty">No page is open yet. The AI opens one when it needs it, or type an address above.</p></div>
+    <p id="surfSign" hidden></p>
+    <div id="surfFoot"><span id="surfDoing"></span><button type="button" id="surfTake">Take over</button></div>
+  </section>
+  <section id="talk" hidden aria-label="Talk hands-free">
+    <button type="button" id="talkOrb" aria-label="Interrupt"><canvas id="talkCanvas"></canvas></button>
+    <p id="talkState" aria-live="polite"></p>
+    <p id="talkWords"></p>
+    <div id="talkBar">
+      <button type="button" id="talkMic">Mute me</button>
+      <button type="button" id="talkVoice">Mute voice</button>
+      <button type="button" id="talkPerson" hidden></button>
+      <button type="button" id="talkEnd">End</button>
+    </div>
+    <p id="talkHint">Speak, then pause to send. Tap the orb to interrupt.</p>
+  </section>
+  <button type="button" id="down" class="icon" aria-label="Scroll to latest" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 5v13.5M6 12.5l6 6 6-6"/></svg>
+  </button>
+  <div id="outgoing" aria-live="polite" hidden></div>
+  <div id="asks"></div>
+  <div id="state"></div>
+  <div id="working" hidden><canvas id="mark"></canvas><span id="word"></span></div>
+  <div id="commands" hidden></div>
+  <div id="queue" hidden aria-label="Waiting messages"></div>
+  <div id="editing" hidden><span>Editing a message. Files the AI has changed since then stay as they are.</span><button type="button" id="editCancel">Cancel</button></div>
+  <div id="quick" hidden></div>
+  <button type="button" id="hint" hidden><span id="hintText"></span><kbd>Tab</kbd></button>
+  <form id="composer">
+    <button type="button" id="attach" class="plus" aria-label="Attach">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <input id="file" type="file" accept="image/*,video/*" multiple hidden>
+    <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+    <input id="anyFile" type="file" multiple hidden>
+    <div class="field">
+      <div id="chips"></div>
+      <div class="line">
+        <textarea id="text" rows="1" placeholder="Ask anything"></textarea>
+        <select id="think" aria-label="How long to think" hidden>
+          <option value="instant">Instant</option>
+          <option value="quick">Quick</option>
+          <option value="deep">Deep</option>
+        </select>
+        <button type="button" id="mic" class="icon" aria-label="Talk" hidden>
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        </button>
+        <button type="button" id="stop" class="round" aria-label="Stop" title="Stop. Hold it to pause." hidden>
+          <svg viewBox="0 0 24 24"><rect class="solid" x="7" y="7" width="10" height="10" rx="2"/><path class="solid" d="M8 6l10 6-10 6z"/></svg>
+        </button>
+        <button id="send" class="round" aria-label="Send">
+          <svg viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></svg><span id="sendWait"></span>
+        </button>
+      </div>
+    </div>
+  </form>
+</main>
+<script src="/shell.js?v=1"></script>
+<script src="/mark.js?v=onyx4"></script>
+<script src="/orb.js?v=voice1"></script>
+<script src="/tidy.js?v=onyx6"></script>
+<script src="/app.js?v=out1"></script>
+<script src="/pictures.js?v=voice1"></script>
+<script src="/more.js?v=title1"></script>
+<script src="/work.js?v=box1"></script>
+<script src="/select.js?v=box1"></script>
+<script src="/tour.js?v=1"></script>
+</body>
+</html>
