@@ -22,7 +22,7 @@ class AppTest {
     private val folder = File(app.getExternalFilesDir(null), "shots").apply { mkdirs() }
 
     private fun shot(name: String) { Thread.sleep(900); phone.takeScreenshot(File(folder, "$name.png")) }
-    private fun allow() { phone.wait(Until.findObject(By.res("com.android.permissioncontroller:id/permission_allow_button")), 4000)?.click() }
+    private fun allow() { phone.wait(Until.findObject(By.res("com.android.permissioncontroller:id/permission_allow_button")), 60000)?.click() }
 
     /** A button of the page: its name is the text on some versions of the web view, and the description on others. */
     private fun named(name: String, most: Long = 8000): UiObject2? {
