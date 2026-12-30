@@ -259,6 +259,7 @@ function pictureTile(c) {
   img.src = '/media/' + c.media + '?thumb=1';
   b.append(img);
   b.dataset.media = c.media;
+  b.setAttribute('aria-label', 'Open picture');
   b.onclick = () => {  // all pictures of the chat, in their order
     const all = [...new Set([...$('log').querySelectorAll('.shot[data-media]:not(.gone)')].map(s => s.dataset.media))];
     if (!all.includes(c.media)) all.push(c.media);

@@ -4,7 +4,39 @@ Your own AI, on your own PC, from all your devices.
 
 The model runs on your Windows PC. The apps for iPhone, iPad, Mac, Windows, Android and Linux talk only to that PC, so your chats stay with you. There is no account, and nobody else's server in between.
 
-<!-- pictures -->
+The chats in these pictures are made up; they come from the demo in `tools/demo`.
+
+**iPhone**
+
+<p>
+  <img src="docs/pictures/iphone-list.png" height="420" alt="The list of chats">
+  <img src="docs/pictures/iphone-chat.png" height="420" alt="A chat with pictures">
+  <img src="docs/pictures/iphone-code.png" height="420" alt="A coding chat">
+  <img src="docs/pictures/iphone-viewer.png" height="420" alt="A picture, with the next one a swipe away">
+</p>
+
+**iPad**
+
+<p>
+  <img src="docs/pictures/ipad-chat.png" height="330" alt="The list beside the chat">
+  <img src="docs/pictures/ipad-code.png" height="330" alt="A coding chat">
+</p>
+
+**Windows and Mac**
+
+<p>
+  <img src="docs/pictures/windows-chat.png" height="300" alt="The Windows app">
+  <img src="docs/pictures/windows-viewer.png" height="300" alt="A picture in the Windows app">
+  <img src="docs/pictures/mac-code.png" height="300" alt="The Mac app">
+</p>
+
+**Linux**
+
+<p>
+  <img src="docs/pictures/linux-answer.png" height="300" alt="An answer in the Linux app">
+  <img src="docs/pictures/linux-viewer.png" height="300" alt="A picture in the Linux app">
+</p>
+
 
 ## What it does
 

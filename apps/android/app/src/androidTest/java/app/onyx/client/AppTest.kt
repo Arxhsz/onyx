@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -22,6 +23,16 @@ class AppTest {
 
     private fun shot(name: String) { Thread.sleep(900); phone.takeScreenshot(File(folder, "$name.png")) }
     private fun allow() { phone.wait(Until.findObject(By.res("com.android.permissioncontroller:id/permission_allow_button")), 4000)?.click() }
+
+    /** A button of the page: its name is the text on some versions of the web view, and the description on others. */
+    private fun named(name: String, most: Long = 8000): UiObject2? {
+        val end = System.currentTimeMillis() + most
+        while (System.currentTimeMillis() < end) {
+            (phone.findObject(By.desc(name)) ?: phone.findObject(By.text(name)))?.let { return it }
+            Thread.sleep(200)
+        }
+        return null
+    }
 
     @Test
     fun addressSignInChatAndAlert() {
@@ -48,18 +59,18 @@ class AppTest {
         box.click()
         box.text = "Hello from Android"
         Thread.sleep(500)
-        phone.wait(Until.findObject(By.desc("Send")), 5000)?.click() ?: phone.wait(Until.findObject(By.text("Send")), 3000)!!.click()
+        named("Send")!!.click()
         allow()  // alerts are asked for once, when the first reply is on its way
         assertNotNull("the answer arrives", phone.wait(Until.findObject(By.textContains("your own PC")), 30000))
         shot("android-answer")
 
         // the pictures of a chat stay in the app, one after the other
-        phone.findObject(By.desc("Chats")).click()
+        named("Chats")!!.click()
         val chat = phone.wait(Until.findObject(By.textContains("Lighthouses")), 8000)
         assertNotNull("the list of chats", chat)
         shot("android-list")
         chat.click()
-        val tile = phone.wait(Until.findObject(By.clazz("android.widget.Image")), 10000)
+        val tile = named("Open picture", 10000)
         assertNotNull("pictures in the chat", tile)
         shot("android-pictures")
         tile.click()
@@ -74,7 +85,7 @@ class AppTest {
         // away from the app: it goes on, and tells when the reply is there
         phone.findObject(By.clazz("android.widget.EditText")).text = "And once more"
         Thread.sleep(500)
-        (phone.findObject(By.desc("Send")) ?: phone.findObject(By.text("Send"))).click()
+        named("Send")!!.click()
         Thread.sleep(1200)
         phone.pressHome()
         phone.openNotification()
