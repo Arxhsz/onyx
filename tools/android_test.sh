@@ -1,4 +1,6 @@
 set -e
+adb shell settings put global hide_error_dialogs 1  # the emulator's own home screen is often too slow, and its dialog would cover the app
+sleep 40
 cd apps/android/app/build/outputs/apk
 adb install -r debug/app-debug.apk
 adb install -r androidTest/debug/app-debug-androidTest.apk

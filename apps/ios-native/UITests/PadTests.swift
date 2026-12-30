@@ -191,6 +191,10 @@ final class PadTests: XCTestCase {
         middle.tap(); sleep(1); shot("94-bare"); middle.tap(); sleep(1)
         app.buttons["Close"].tap(); sleep(1)
         XCTAssertFalse(count.exists); XCTAssertTrue(app.buttons["Chats"].exists)
+        tiles.element(boundBy: tiles.count - 1).tap(); XCTAssertTrue(count.waitForExistence(timeout: 6)); sleep(1)
+        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        high.press(forDuration: 0.05, thenDragTo: low); sleep(2); shot("95-pulled")
+        XCTAssertFalse(count.exists, "pulling down closes it")
     }
 
     func testDictate() {
