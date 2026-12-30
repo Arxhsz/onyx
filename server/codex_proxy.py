@@ -669,7 +669,10 @@ class Relay(BaseHTTPRequestHandler):
         for attempt in range(6):
             if self.cut:
                 raise ConnectionAbortedError("The reply was stopped.")
-            up = http.client.HTTPConnection(where.hostname, where.port, timeout=3600)
+            # An inactivity timeout, not a total-duration one: it resets on every byte, so a slow but
+            # working reply never hits it. Only a truly stalled engine (the tool-call parser crash, or
+            # anything else like it) sits silent this long, and that used to hang Onyx forever.
+            up = http.client.HTTPConnection(where.hostname, where.port, timeout=480)
             up.connect()
             self.line = up.sock  # http.client lets go of it once the answer begins
             if self.cut:
@@ -813,10 +816,10 @@ class Relay(BaseHTTPRequestHandler):
         threading.Thread(target=self.watch, args=(over,), daemon=True).start()
         try:
             self.answer(data, names, found, body, turn)
-        except (ConnectionError, http.client.HTTPException, ValueError) as e:
-            if not self.cut and not isinstance(e, ConnectionError):
+        except (ConnectionError, http.client.HTTPException, ValueError, TimeoutError) as e:
+            if not self.cut and not isinstance(e, (ConnectionError, TimeoutError)):
                 raise
-            self.close_connection = True  # Codex went away: the reply was stopped
+            self.close_connection = True  # Codex went away, or the engine on the PC stopped answering
         finally:
             over.set()
             door.leave(self.place)
@@ -874,12 +877,17 @@ class Relay(BaseHTTPRequestHandler):
                             counts.work.put((self.headers["thread-id"], found, usage))
                             if (usage.get("input_tokens") or 0) > 500:
                                 door.letters = min(8, max(2, len(data) / usage["input_tokens"]))
-                    if line.startswith(b"data: {") and (b"json.exception" in line or b"out_of_range" in line or names):
+                    broken = False
+                    if line.startswith(b"data: {") and (CRASH.search(line.decode("utf-8", "ignore")) or names):
                         event = json.loads(line[6:])
                         error = event.get("error") or (event.get("response") or {}).get("error") or {}
                         plain = plain_crash(error.get("message"))
+                        if not plain and event.get("type", "").endswith(".delta") and isinstance(event.get("delta"), str):
+                            plain = plain_crash(event["delta"])
+                            if plain:
+                                event["delta"] = plain
                         if plain:
-                            error["message"] = plain
+                            error["message"], broken = plain, True
                         if names:
                             restore(event, names)
                         if plain or names:
@@ -887,6 +895,16 @@ class Relay(BaseHTTPRequestHandler):
                     drafts.feed(self.headers.get("thread-id"), line)
                     self.wfile.write(line)
                     self.wfile.flush()
+                    if broken:
+                        # llama-server threw this from inside its own tool-call parser; afterwards it tends to
+                        # hang rather than send a proper response.completed, which left Onyx waiting forever
+                        # (an update could never get past "your chats are done" either). End the turn ourselves.
+                        failed = {"type": "response.failed", "response": {"id": "resp_broken", "status": "failed", "output": [],
+                                  "error": {"code": "server_error", "message": plain_crash("json.exception")}}}
+                        closer = b"event: response.failed\ndata: " + json.dumps(failed).encode() + b"\n\n"
+                        self.wfile.write(closer)
+                        self.wfile.flush()
+                        break
                 drafts.over(self.headers.get("thread-id"))
             else:
                 raw = up.read()
