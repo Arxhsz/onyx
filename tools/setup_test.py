@@ -1,13 +1,13 @@
 """Goes through the setup like a person does, on a fresh Windows PC, with a very small model: choose, download, start, make the passcode, say hello.
 
     python setup_test.py <folder of Onyx>        only for a computer that has no Onyx yet"""
-import asyncio, os, subprocess, sys, time
+import asyncio, os, shutil, subprocess, sys, time
 import aiohttp
 
 ROOT, HOME = sys.argv[1], os.path.expanduser("~")
 CODE = os.path.join(HOME, ".codex", "phone-setup-code.txt")
 BASE = "http://127.0.0.1:8787"
-MODEL = "unsloth/Qwen3-0.6B-GGUF:Q4_K_M"
+MODEL = "unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M"
 
 
 async def until(what, seconds, look):
@@ -84,28 +84,100 @@ async def main():
             session = r.headers["Set-Cookie"].split(";")[0]
         async with web.ws_connect(BASE + "/ws", headers={"Origin": BASE, "Cookie": session}, max_msg_size=0) as ws:
             await ws.send_json({"op": "visible", "on": True})
-            await ws.send_json({"op": "new", "mode": "chat"})
-            say = lambda: ws.send_json({"op": "send", "threadId": chat, "text": "Say hello in one short sentence.", "images": [], "files": [], "mode": "chat"})
-            chat, words, asked, end = None, "", 1, time.time() + 1800  # a cloud computer reads the long beginning very slowly
-            while time.time() < end:
-                msg = await ws.receive_json(timeout=max(1, end - time.time()))
-                if msg["type"] == "thread" and not chat:
-                    chat = msg["thread"]["id"]
-                    await say()
-                elif msg["type"] == "error":
-                    raise SystemExit(f"FAILED: {msg}")
-                elif msg.get("method") == "item/completed" and msg["params"]["item"]["type"] == "agentMessage":
-                    words = msg["params"]["item"]["text"]
-                elif msg.get("method") == "turn/completed" and chat:
-                    print("turn:", msg["params"]["turn"].get("status"), msg["params"]["turn"].get("error"), "\nanswer:", words[:300], flush=True)
-                    if not words.strip():  # so small a model sometimes only thinks
-                        assert asked < 3, "no answer"
-                        asked += 1
-                        await say()
+            shown = set()
+
+            async def talk(name, stop=None, seconds=1500):
+                """A new chat with one message. With `stop` it is stopped after so many seconds."""
+                await ws.send_json({"op": "new", "mode": "chat"})
+                chat, words, asked, begun, turn = None, "", 0, time.time(), None
+                while time.time() < begun + seconds:
+                    try:
+                        msg = await ws.receive_json(timeout=1)
+                    except asyncio.TimeoutError:
+                        msg = {"type": ""}
+                    if stop and turn and time.time() - begun > stop:
+                        await ws.send_json({"op": "stop", "threadId": chat})
+                        stop = None
+                    if msg["type"] == "reading" and msg.get("percent") is not None:
+                        shown.add(msg["percent"])
+                    if msg["type"] == "thread" and not chat:
+                        chat, asked, begun = msg["thread"]["id"], 1, time.time()
+                    elif msg["type"] == "error":
+                        raise SystemExit(f"FAILED: {name}: {msg}")
+                    elif msg.get("method") == "turn/started":
+                        turn = True
                         continue
-                    print("Setup: all fine", flush=True)
-                    return
-            raise SystemExit("TOO LONG: the answer")
+                    elif msg.get("method") == "item/completed" and msg["params"]["item"]["type"] == "agentMessage":
+                        words = msg["params"]["item"]["text"]
+                        continue
+                    elif msg.get("method") == "turn/completed" and chat:
+                        state = msg["params"]["turn"].get("status")
+                        print(f"{name}: {state} after {time.time() - begun:.0f} s: {words[:120]!r}", flush=True)
+                        if state == "interrupted" or words.strip():
+                            return time.time() - begun
+                        assert asked < 3, f"{name}: no answer"  # so small a model sometimes only thinks
+                        asked += 1
+                    else:
+                        continue
+                    await ws.send_json({"op": "send", "threadId": chat, "text": "Say hello in one short sentence.", "images": [], "files": [], "mode": "chat"})
+                raise SystemExit(f"TOO LONG: {name}")
+
+            async def become(kind):
+                begun = time.time()
+                await ws.send_json({"op": "model", "name": kind})
+                while time.time() < begun + 60:
+                    msg = await ws.receive_json(timeout=60)
+                    if msg["type"] == "error":
+                        raise SystemExit(f"FAILED: {kind}: {msg}")
+                    if msg["type"] == "model" and msg["current"] == kind and not msg["switching"]:
+                        print(f"now {kind}, after {time.time() - begun:.1f} s", flush=True)
+                        return
+                raise SystemExit(f"TOO LONG: changing to {kind}")
+            await talk("stopped while it reads", stop=4)
+            await talk("the first answer")
+            assert shown, "nobody saw how far it was"
+            print("shown while it read:", sorted(shown), flush=True)
+            await talk("the second answer")
+            await become("coding")
+            await talk("coding, the first time")
+            await become("chat")
+            await talk("chat again")
+            await become("coding")
+            await talk("coding again")
+
+        async def choose(file):
+            """As the page does it: another model that is on this computer, then a restart."""
+            async with web.post(BASE + "/setup/ask", json={"do": "start", "chosen": {k: {"here": True, "file": file} for k in ("chat", "coding")}}, headers=signed) as r:
+                assert "error" not in await r.json(), await r.text()
+
+            async def written():
+                async with web.post(BASE + "/setup/ask", json={"do": "state"}, headers=signed) as r:
+                    job = await r.json()
+                    assert not job.get("problem"), job
+                    return job["stage"] == "done"
+            await until("writing it down", 60, written)
+            async with web.post(BASE + "/power", json={"on": False, "restart": True, "when": "now"}, headers=signed) as r:
+                assert r.status == 200, await r.text()
+            await asyncio.sleep(3)
+            await until("the restart", 400, on)
+            async with web.post(BASE + "/setup/ask", json={"do": "computer"}, headers=signed) as r:
+                now = await r.json()
+                print("in use:", now["file"], "|", now["notice"], flush=True)
+                return now
+        signed = {"Origin": BASE, "Cookie": session}
+        async with web.post(BASE + "/setup/ask", json={"do": "mine"}, headers=signed) as r:
+            mine = (await r.json())["models"]
+        print("here:", [m["file"] for m in mine], flush=True)
+        good = mine[0]["file"]
+        other, broken = os.path.join(os.path.dirname(good), "other.gguf"), os.path.join(os.path.dirname(good), "broken.gguf")
+        shutil.copyfile(good, other)
+        with open(good, "rb") as f, open(broken, "wb") as g:
+            g.write(f.read(60 << 20))  # its beginning is right, but most of it is missing
+        now = await choose(other)
+        assert now["file"] == other and not now["notice"], now
+        now = await choose(broken)
+        assert now["file"] == other and now["notice"], "it goes back to the one that works"
+        print("Setup: all fine", flush=True)
 
 
 try:

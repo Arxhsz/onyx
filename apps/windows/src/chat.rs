@@ -836,6 +836,11 @@ impl App {
                         self.power_percent = None;
                         self.net.set_power(true, "now", false);
                     }
+                    if state == "off" && !problem.is_empty() && crate::net::is_here() && button(ui, "Choose another model", RAISED2, TEXT, None).clicked()
+                        && let Err(problem) = crate::host::show_here()
+                    {
+                        self.notice = problem;
+                    }
                     if state == "starting" && button(ui, "Cancel", RAISED2, TEXT, None).clicked() {
                         self.net.set_power(false, "now", false);
                     }
@@ -855,8 +860,10 @@ impl App {
     pub fn update_card(&mut self, ui: &mut Ui) {
         let Some(release) = self.release.clone() else { return };
         let words = match &self.updating {
-            None => format!("You have {}. The app opens again by itself.", crate::update::HERE),
+            None if release.server => format!("Onyx on this PC is still version {}. Your chats and models stay.", release.have),
+            None => format!("You have {}. The app opens again by itself.", release.have),
             Some(Ok(p)) if *p < 1. => format!("Downloading… {}%", (p * 100.) as u8),
+            Some(Ok(_)) if release.server => "Installing. A window shows how far it is.".to_owned(),
             Some(Ok(_)) => "Installing. The app opens again by itself.".to_owned(),
             Some(Err(problem)) => problem.clone(),
         };

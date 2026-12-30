@@ -211,6 +211,9 @@ class Turn:
                 self.tools = body.pop("full_tools")
                 if compacting:
                     modes.settings(body, "quick")
+            elif body.get("tools") and isinstance(body.get("input"), list) and not compacting and modes.light():
+                modes.prepare_coding(body, thread, once)
+                self.tools = body.pop("full_tools")
             else:
                 once(body)
             if self.watch and isinstance(body.get("input"), list):
@@ -250,7 +253,7 @@ class Turn:
         have = modes.load(self.thread, group)
         if group == "skills":
             return self.skills or "There are no skills."
-        self.body["tools"] = modes.slim_tools(self.tools, self.think, have)
+        self.body["tools"] = modes.slim_tools(self.tools, self.think, have) if self.think else modes.coding_tools(self.tools, have)
         new = [t["name"] for t in self.body["tools"] if t["name"] not in before]
         return "Loaded: " + ", ".join(new) if new else "Nothing more is there."
 

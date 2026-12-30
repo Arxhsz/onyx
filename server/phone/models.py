@@ -57,7 +57,7 @@ def mode():
         with open(MODE, encoding="utf-8") as f:
             return "chat" if f.read().strip() == "chat" else "coding"
     except OSError:
-        return "coding"
+        return "chat" if CHOSEN else "coding"
 
 
 def set_mode(name):

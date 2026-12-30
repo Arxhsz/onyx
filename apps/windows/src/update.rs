@@ -6,7 +6,8 @@ use std::{io::{Read, Write}, os::windows::process::CommandExt, path::{Path, Path
 
 pub const HERE: &str = env!("CARGO_PKG_VERSION");
 const PAGE: &str = "https://api.github.com/repositories/1517484369/releases/latest";
-const FILE: &str = "Onyx-Windows-App.zip"; // the server on the PC looks after itself: updates.py
+const APP: &str = "Onyx-Windows-App.zip";
+const SERVER: &str = "Onyx-Windows.zip"; // Onyx itself, with the installer
 const QUIET: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -14,6 +15,9 @@ pub struct Release {
     pub version: String,
     pub address: String,
     pub size: u64,
+    /// Onyx on this PC is older than the release, not only this app.
+    pub server: bool,
+    pub have: String,
     proof: String,
 }
 
@@ -24,15 +28,15 @@ fn number(version: &str) -> Option<[u32; 3]> {
 }
 
 /// The release in GitHub's answer, when it is newer and says what its file must be.
-fn newer(said: &Value, than: &str) -> Option<Release> {
+fn newer(said: &Value, than: &str, name: &str) -> Option<Release> {
     let version = said["tag_name"].as_str()?.trim_start_matches('v').to_owned();
     if number(&version)? <= number(than)? || said["draft"] == true || said["prerelease"] == true {
         return None;
     }
-    let file = said["assets"].as_array()?.iter().find(|a| a["name"] == FILE)?;
+    let file = said["assets"].as_array()?.iter().find(|a| a["name"] == name)?;
     let address = file["browser_download_url"].as_str().filter(|a| a.starts_with("https://github.com/"))?.to_owned();
     let proof = file["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase();
-    (proof.len() == 64).then_some(Release { version, address, size: file["size"].as_u64()?, proof })
+    (proof.len() == 64).then_some(Release { version, address, size: file["size"].as_u64()?, server: name == SERVER, have: than.to_owned(), proof })
 }
 
 fn agent(limit: Duration) -> ureq::Agent {
@@ -41,10 +45,19 @@ fn agent(limit: Duration) -> ureq::Agent {
     ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(limit)).user_agent("onyx").build().into()
 }
 
+/// The version of Onyx itself, when the installer put it on this PC. The first ones did not write it down.
+fn server() -> Option<String> {
+    let folder = net::installed()?;
+    let version = std::fs::read_to_string(folder.join("version.txt")).unwrap_or_default().trim().to_owned();
+    Some(if number(&version).is_some() { version } else { "1.0.0".into() })
+}
+
 /// None as well when GitHub does not answer: then the next look is soon enough.
 pub fn look() -> Option<Release> {
     let mut said = agent(Duration::from_secs(20)).get(PAGE).header("Accept", "application/vnd.github+json").call().ok()?;
-    newer(&serde_json::from_str(&said.body_mut().read_to_string().ok()?).ok()?, HERE)
+    let said = serde_json::from_str(&said.body_mut().read_to_string().ok()?).ok()?;
+    // Onyx itself first: it runs the models, and may be too old to start and look for itself
+    server().and_then(|v| newer(&said, &v, SERVER)).or_else(|| newer(&said, HERE, APP))
 }
 
 /// The builds for one's own computers carry an address and are not on GitHub: they get their versions by hand.
@@ -85,12 +98,20 @@ pub fn install(release: &Release, tell: impl Fn(f32)) -> Result<(), String> {
     let folder = std::env::temp_dir().join(format!("onyx-{}", release.version));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let zip = folder.join(FILE);
+    let zip = folder.join(if release.server { SERVER } else { APP });
     fetch(release, &zip, tell)?;
     // tar comes with Windows and reads zip files
     let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\tar.exe");
     let open = Command::new(tar).arg("-xf").arg(&zip).arg("-C").arg(&folder).creation_flags(QUIET).status().map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&zip);
+    if release.server {
+        let window = folder.join("window.ps1");
+        if !open.success() || !window.is_file() {
+            return Err("The download could not be unpacked. Try again.".into());
+        }
+        return Command::new("powershell.exe").args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File"]).arg(&window).arg("-Update")
+            .current_dir(&folder).creation_flags(QUIET).spawn().map(drop).map_err(|e| e.to_string());
+    }
     let new = folder.join("Onyx.exe");
     if !open.success() || !new.is_file() {
         return Err("The download could not be unpacked. Try again.".into());
@@ -123,19 +144,20 @@ mod tests {
     use serde_json::json;
 
     fn said(tag: &str, digest: Value) -> Value {
-        json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": [{"name": FILE, "size": 5, "digest": digest, "browser_download_url": "https://github.com/a/b/Onyx-Windows-App.zip"}]})
+        json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": [{"name": APP, "size": 5, "digest": digest, "browser_download_url": "https://github.com/a/b/Onyx-Windows-App.zip"}]})
     }
 
     #[test]
     fn only_a_newer_release_with_a_proof_counts() {
         let proof = json!(format!("sha256:{}", "a".repeat(64)));
-        assert_eq!(newer(&said("v1.10.0", proof.clone()), "1.9.9").unwrap().version, "1.10.0");
+        assert_eq!(newer(&said("v1.10.0", proof.clone()), "1.9.9", APP).unwrap().version, "1.10.0");
         for (tag, than) in [("v1.1.0", "1.1.0"), ("v1.0.9", "1.1.0"), ("nightly", "1.1.0"), ("v2", "1.1.0")] {
-            assert!(newer(&said(tag, proof.clone()), than).is_none(), "{tag}");
+            assert!(newer(&said(tag, proof.clone()), than, APP).is_none(), "{tag}");
         }
-        assert!(newer(&said("v9.0.0", Value::Null), "1.0.0").is_none());
+        assert!(newer(&said("v9.0.0", Value::Null), "1.0.0", APP).is_none());
+        assert!(newer(&said("v9.0.0", proof.clone()), "1.0.0", SERVER).is_none(), "the other file is not there");
         let mut elsewhere = said("v9.0.0", proof);
         elsewhere["assets"][0]["browser_download_url"] = json!("https://example.com/Onyx-Windows.zip");
-        assert!(newer(&elsewhere, "1.0.0").is_none());
+        assert!(newer(&elsewhere, "1.0.0", APP).is_none());
     }
 }

@@ -2,7 +2,7 @@
 device can start it with a button. It uses only what Python brings along, to stay small (nothing of the server is loaded here).
 
     pythonw switch.py <Tailscale name> [--start]"""
-import ctypes, hashlib, http.server, json, math, os, re, subprocess, sys, threading, time, urllib.request, webbrowser
+import ctypes, hashlib, http.server, json, math, os, re, shutil, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.cookies import CookieError, SimpleCookie
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -10,10 +10,19 @@ PORT = int(os.environ.get("ONYX_SWITCH_PORT", 8787))
 STATE = os.environ.get("ONYX_SWITCH_STATE") or os.path.join(os.path.expanduser("~"), ".codex", "phone-app.json")  # the logins, only read here
 
 
+CONFIG = os.environ.get("ONYX_CONFIG") or os.path.join(ROOT, "onyx.json")
+
+
+def note(what):
+    with open(CONFIG + ".new", "w", encoding="utf-8") as f:
+        json.dump(what, f, indent=1)
+    os.replace(CONFIG + ".new", CONFIG)
+
+
 def config():
     """What the setup page wrote. Without it, server.cmd starts the model."""
     try:
-        with open(os.environ.get("ONYX_CONFIG") or os.path.join(ROOT, "onyx.json"), encoding="utf-8") as f:
+        with open(CONFIG, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
@@ -53,9 +62,15 @@ $('a').hidden=!(s.problem&&s.power==='off'&&here);$('p').textContent=s.problem||
 $('a').onclick=async()=>{$('a').disabled=true;$('p').textContent='The setup opens in a moment.';await fetch('/setup/again',{method:'POST'});setTimeout(()=>close(),1500)};$('b').onclick=async()=>{$('b').disabled=true;await fetch('/power',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"on":true}'})};look()"""
 
 
+def wide():
+    """Whether there is a graphics card of NVIDIA's."""
+    return bool(shutil.which("nvidia-smi"))
+
+
 def launcher():
     """The file that starts the model for the kind of chat that was used last."""
-    models, kind = config().get("models") or {}, "coding"
+    models = config().get("models") or {}
+    kind = "chat" if models else "coding"  # a computer that was set up starts with chat: its beginning is much shorter to read
     try:
         with open(os.path.join(ROOT, "mode.txt"), encoding="utf-8") as f:
             kind = "chat" if f.read().strip() == "chat" else "coding"
@@ -186,7 +201,9 @@ class Onyx:
         ours = from_setup(file)
         # a graphics card that is full or has an old driver ends the model at once: with less room for the chat, or on the processor alone, it still answers
         blinded = None
-        tries = ["", "-c 32768", "-c 32768 -ngl 0 --no-mmproj-offload"] if ours else [""]
+        # -ub: large pieces are read much faster by a graphics card that does not hold the whole model. -b: no larger than that, so that a reply can
+        # be stopped soon and the app sees how far it is. -cram: what was read of other chats stays in memory
+        tries = [f"{'-b 1024 -ub 1024' if wide() else '-b 512'} -cram 3072 -ctxcp 10", "-b 512 -c 32768", "-b 512 -c 32768 -ngl 0 --no-mmproj-offload"] if ours else [""]
         while tries:
             more = tries.pop(0)
             window = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)
@@ -197,12 +214,34 @@ class Onyx:
                     return False
                 if self.healthy():
                     self.took(time.monotonic() - began)
+                    self.settled()
+                    os.environ["ONYX_TRY"] = more  # phone/models.py starts it the same way
                     return True
             if ours and not blinded and re.search(BLIND, said()):
                 blinded = blind(file)  # it still answers, only without seeing pictures
                 tries.insert(0, more)
         self.problem = why() if ours else "The model did not load. Try again, or look at the model window on the PC."
-        return False
+        return self.earlier() and self.start()
+
+    @staticmethod
+    def settled():
+        """The chosen model works: from now on nothing goes back to the one before."""
+        now = config()
+        if now.pop("fresh", None):
+            note(now)
+
+    def earlier(self):
+        """A model that was just chosen does not start: the one before it comes back by itself, and the page for choosing says why."""
+        now = config()
+        if not now.get("fresh") or not os.path.exists(CONFIG + ".before"):
+            return False
+        ask = "import wizard; wizard.Wizard.back()"
+        subprocess.run([PYTHON, "-c", ask], cwd=os.path.join(ROOT, "phone"), creationflags=QUIET, timeout=120)
+        back = config()
+        if not back.get("models") or back.get("fresh"):
+            return False
+        note({**back, "notice": f"{now.get('name', 'The model')} did not start, so Onyx went back to {back.get('name', 'the one before')}. {self.problem}"})
+        return True
 
     def run(self):
         """Onyx itself, until it ends. Returns how it ended."""

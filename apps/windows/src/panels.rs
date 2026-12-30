@@ -314,7 +314,7 @@ impl App {
                 }
                 heading(ui, "Models and help");
                 ui.horizontal(|ui| {
-                    if button(ui, "Models and setup", RAISED2, TEXT, None).clicked()
+                    if button(ui, "Choose a model", RAISED2, TEXT, None).clicked()
                         && let Err(problem) = crate::host::show_setup(&self.net.address())
                     {
                         self.notice = problem;

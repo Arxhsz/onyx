@@ -20,6 +20,7 @@ class Gate:
         self.inside, self.waiting = {}, {}  # number -> {"thread", "size", "since", "turns"}
         self.belongs, self.paused, self.worked = {}, set(), []  # sub-agent -> its chat; chats; (chat, seconds, when)
         self.first = set()  # chats that the user put first: they go in before all others and give way to none of them
+        self.letters = 3.8  # of a request for each token; learned from every answer
         self.round = {}  # the chats that take turns -> when they were last seen
 
     def chat(self, thread):
@@ -134,6 +135,10 @@ class Gate:
         if len(inside) == 1 and slot:
             (thread, job), (asked, new) = next(iter(inside.items())), (slot.get("n_prompt_tokens") or 0, slot.get("prefill_total") or 0)
             read, whole = job["part"] or (0, 0)
+            if "phase" not in slot:  # llama-server only says how much it has read, not how much there is
+                whole = int(job["size"] / self.letters)
+                if whole > 1500 and not (slot.get("next_token") or [{}])[0].get("n_decoded"):
+                    out[thread] = {"threadId": thread, "percent": min(99, 100 * asked // whole)}
             if slot.get("phase") == "prefilling" and (new > 3000 or whole > asked or read):
                 out[thread] = {"threadId": thread, "percent": min(99, 100 * max(read, asked - new + (slot.get("prefill_done") or 0)) // max(1, whole, asked))}
         out.pop(SMALL, None)

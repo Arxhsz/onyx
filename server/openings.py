@@ -17,6 +17,7 @@ HELLO = {"type": "message", "role": "user", "content": [{"type": "input_text", "
 class Openings:
     def __init__(self, upstream, path):
         self.upstream, self.path, self.lock, self.going, self.line = upstream, path, threading.Lock(), None, None
+        self.both = False  # whether the other kind of chat was read ahead too
         try:
             with open(path, encoding="utf-8") as f:
                 self.kept = json.load(f)
@@ -51,12 +52,13 @@ class Openings:
         modes.seen["at"] = 0  # another model may have been loaded this second
         kind = modes.kind(self.upstream)
         body = self.kept.get(self.key(kind, think if kind == "chat" else None))
+        other = self.kept.get(self.key("coding" if kind == "chat" else "chat", think if kind != "chat" else None)) if modes.light() and not self.both and modes.shared(self.upstream) else None
         with self.lock:
             if not body or self.going or self.busy():
                 return False
             where = urllib.parse.urlsplit(self.upstream)
             self.going = http.client.HTTPConnection(where.hostname, where.port, timeout=300)
-        threading.Thread(target=self.read, args=(self.going, body), daemon=True).start()
+        threading.Thread(target=self.read, args=(self.going, body, other), daemon=True).start()
         return True
 
     def busy(self):
@@ -107,13 +109,15 @@ class Openings:
         except (OSError, ValueError, AttributeError, http.client.HTTPException):
             return {}
 
-    def read(self, connection, body):
+    def read(self, connection, body, other=None):
+        done = False
         try:
             connection.connect()
             self.line = connection.sock  # http.client lets go of it once the answer begins
             connection.request("POST", "/v1/responses", json.dumps({**body, "input": body["input"] + [HELLO], "stream": True, "max_output_tokens": 1}),
                                {"Content-Type": "application/json"})
             connection.getresponse().read()
+            done = self.going is connection
         except (OSError, ValueError, AttributeError, http.client.HTTPException):
             pass  # a message came first, or the server went away
         finally:
@@ -121,6 +125,13 @@ class Openings:
                 if self.going is connection:
                     self.going = None
             connection.close()
+        if done and other and not self.busy():  # the engine keeps both in memory: changing between chat and coding then takes no time
+            with self.lock:
+                if self.going:
+                    return
+                where, self.both = urllib.parse.urlsplit(self.upstream), True
+                self.going = connection = http.client.HTTPConnection(where.hostname, where.port, timeout=300)
+            self.read(connection, other)
 
     def finish(self, body):
         """The model's answer to a small request of our own, or None when it is busy or a real message came first."""

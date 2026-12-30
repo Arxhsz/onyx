@@ -757,6 +757,9 @@ class Wizard:
             config["context"] = min(m["context"] for m in models.values() if m.get("context"))
             config["name"] = one["name"]
             profile.write(config, ROOT)
+            if self.running or self.again:
+                config["fresh"] = True  # switch.py goes back to the one before when it does not start
+        config.pop("notice", None)
         config["kinds"] = sorted(set(config.get("kinds", [])) | set(result))
         save(config)
 
@@ -786,7 +789,7 @@ class Wizard:
             raise RuntimeError("Give a whole folder path on this computer, such as D:\\models.")
         if do == "computer":
             config = load()
-            return {**pc, "running": self.running, "now": {k: m["name"] for k, m in (config.get("models") or {}).items()}, "back": self.running and os.path.exists(CONFIG), "job": self.state(), "unfinished": None if self.running else unfinished(), "again": self.again,
+            return {**pc, "running": self.running, "now": {k: m["name"] for k, m in (config.get("models") or {}).items()}, "file": ((config.get("models") or {}).get("chat") or {}).get("file"), "notice": config.get("notice"), "back": self.running and os.path.exists(CONFIG), "job": self.state(), "unfinished": None if self.running else unfinished(), "again": self.again,
                     "pictures": await asyncio.to_thread(self.pictures)}
         if do == "find":
             return {"models": self.images(pc) if kind == "image" else await self.search(kind, pc, folder)}
@@ -857,6 +860,9 @@ class Wizard:
         """To the setup before the last one."""
         if os.path.exists(CONFIG + ".before"):
             os.replace(CONFIG + ".before", CONFIG)
+            for kind, m in (load().get("models") or {}).items():  # the files that start them hold the newer model
+                if m.get("file"):
+                    Wizard.launcher(kind, m, m["context"])
         elif os.path.exists(CONFIG):
             os.replace(CONFIG, CONFIG + ".undone")
         profile.back()
@@ -868,13 +874,14 @@ class Wizard:
         most = 131072 if left > 14 * GB else 65536 if left > 6 * GB else ROOM
         return min(most, m["context"] or most)
 
-    def launcher(self, kind, m, context):
+    @staticmethod
+    def launcher(kind, m, context):
         """A small file that starts the model. The engine itself decides what goes onto the graphics card."""
         path, quoted = os.path.join(ROOT, f"model-{kind}.cmd"), lambda t: '"' + t.replace("%", "%%") + '"'
         eye = f" --mmproj {quoted(m['mmproj'])}" if m.get("mmproj") else ""
         fast = "" if cards() else f" -tb {os.cpu_count() or 4}"  # reading a long text uses every core when there is no graphics card
         lines = ["@echo off", f"title Onyx model - close this window to stop it", "chcp 65001 >nul", "rem Written by the setup of Onyx.",
-                 f"{quoted(self.engine_path() or os.path.join(ROOT, 'engines', 'llama', 'llama-server.exe'))} -m {quoted(m['file'])}{eye} --alias local-model --host 127.0.0.1 --port 8081"
+                 f"{quoted(Wizard.engine_path() or os.path.join(ROOT, 'engines', 'llama', 'llama-server.exe'))} -m {quoted(m['file'])}{eye} --alias local-model --host 127.0.0.1 --port 8081"
                  f" -c {context} -np 1{fast} %ONYX_TRY% --jinja --log-file {quoted(os.path.join(ROOT, 'model.log'))}", ""]
         with open(path, "w", encoding="utf-8", newline="\r\n") as f:
             f.write("\n".join(lines))

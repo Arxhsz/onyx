@@ -27,7 +27,7 @@ pub fn address() -> String {
 
 /// After a restart of the PC nothing answers yet. On the PC itself this app can start the small program that does.
 /// The installer writes down where it put everything.
-fn installed() -> Option<std::path::PathBuf> {
+pub fn installed() -> Option<std::path::PathBuf> {
     let folder = std::fs::read_to_string(std::path::PathBuf::from(std::env::var_os("USERPROFILE")?).join(".codex").join("onyx-root.txt")).ok()?;
     let folder = std::path::PathBuf::from(folder.trim());
     (folder.join("switch.py").is_file() && folder.join(PYTHON).is_file()).then_some(folder)

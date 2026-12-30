@@ -656,16 +656,38 @@ class Relay(BaseHTTPRequestHandler):
         if self.place is not None and body:
             body["metadata"] = {"onyx_place": str(self.place)}
             data = json.dumps(body).encode()
+        where = urllib.parse.urlsplit(UPSTREAM)
         for attempt in range(6):
-            req = urllib.request.Request(UPSTREAM + self.path, data=data, headers={"Content-Type": "application/json"})
-            try:
-                return urllib.request.urlopen(req, timeout=3600)
-            except urllib.error.HTTPError as e:
-                raw = e.read()
-                size = too_long(raw) if body and isinstance(body.get("input"), list) else None
-                if attempt == 5 or not size or not make_room(body, size[0] - size[1] + SPARE):
-                    return urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, io.BytesIO(raw))
-                data = json.dumps(body).encode()
+            if self.cut:
+                raise ConnectionAbortedError("The reply was stopped.")
+            up = http.client.HTTPConnection(where.hostname, where.port, timeout=3600)
+            up.connect()
+            self.line = up.sock  # http.client lets go of it once the answer begins
+            if self.cut:
+                up.close()
+                raise ConnectionAbortedError("The reply was stopped.")
+            up.request("POST" if data is not None else "GET", self.path, data, {"Content-Type": "application/json", "Connection": "close"})
+            reply = up.getresponse()
+            if reply.status < 400:
+                return reply
+            raw = reply.read()
+            size = too_long(raw) if body and isinstance(body.get("input"), list) else None
+            if attempt == 5 or not size or not make_room(body, size[0] - size[1] + SPARE):
+                return urllib.error.HTTPError(UPSTREAM + self.path, reply.status, reply.reason, reply.headers, io.BytesIO(raw))
+            data = json.dumps(body).encode()
+
+    line, cut = None, False  # the connection to the model server, and whether the reply was stopped
+
+    def watch(self, over):
+        """A reply that is stopped ends at once. While the model reads, it sends nothing, so nobody would notice, and the next message would wait for it."""
+        while not over.wait(.5):
+            if self.left():
+                self.cut = True
+                try:
+                    self.line and self.line.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                return
 
     @staticmethod
     def like_before(body, last):
@@ -693,7 +715,13 @@ class Relay(BaseHTTPRequestHandler):
                         self.wfile.write(b": working\n\n")
                         self.wfile.flush()
                     except OSError:
-                        return gone.set()  # the reply was stopped
+                        self.cut = True  # the reply was stopped
+                        try:
+                            self.line and self.line.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                        return gone.set()
+        self.line, self.cut = None, False
         threading.Thread(target=alive, daemon=True).start()
         lines, chat = None, self.headers.get("thread-id")
         place = self.place = door.enter(chat, len(whole), gone.is_set)
@@ -772,11 +800,16 @@ class Relay(BaseHTTPRequestHandler):
         self.place = door.enter(chat, len(data), self.left)
         if self.place is None:
             return
+        self.line, self.cut, over = None, False, threading.Event()
+        threading.Thread(target=self.watch, args=(over,), daemon=True).start()
         try:
             self.answer(data, names, found, body, turn)
-        except ConnectionError:
+        except (ConnectionError, http.client.HTTPException, ValueError) as e:
+            if not self.cut and not isinstance(e, ConnectionError):
+                raise
             self.close_connection = True  # Codex went away: the reply was stopped
         finally:
+            over.set()
             door.leave(self.place)
 
     def rest(self):
@@ -800,7 +833,9 @@ class Relay(BaseHTTPRequestHandler):
             try:
                 up = self.ask(data, body)
                 break
-            except OSError as e:
+            except (OSError, http.client.HTTPException) as e:
+                if self.cut:
+                    raise ConnectionAbortedError("The reply was stopped.")
                 if isinstance(getattr(e, "reason", e), ConnectionRefusedError) and time.monotonic() < end:
                     time.sleep(2)  # the model is being loaded, or steps aside for a picture
                     continue
@@ -828,6 +863,8 @@ class Relay(BaseHTTPRequestHandler):
                                 answers.pop(next(iter(answers)), None)
                         if usage:
                             counts.work.put((self.headers["thread-id"], found, usage))
+                            if (usage.get("input_tokens") or 0) > 500:
+                                door.letters = min(8, max(2, len(data) / usage["input_tokens"]))
                     if names and line.startswith(b"data: {"):
                         event = json.loads(line[6:])
                         restore(event, names)

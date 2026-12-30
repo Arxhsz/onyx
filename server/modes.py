@@ -102,7 +102,7 @@ def kind(upstream):
         with open(MODE, encoding="utf-8") as f:
             return "chat" if f.read().strip() == "chat" else "coding"
     except OSError:
-        return "coding"
+        return "chat" if light() else "coding"
 
 
 def think_of(body):
@@ -159,6 +159,27 @@ def slim_tools(tools, think, have):
     out.append(more_tool(offered))
     out += [t for t in rest if group_of(t["name"]) in have]
     return out
+
+
+def light():
+    """Whether the setup page put this Onyx here. Its engine reads slower than the one this was first written for, so coding begins shorter there too."""
+    return os.path.exists(os.path.join(os.path.dirname(MODE), "onyx.json"))
+
+
+def coding_tools(tools, have):
+    """The tools that a program is written with. All others come with more_tools."""
+    whole = {t.get("name"): t for t in tools if short(str(t.get("name"))) == "exec_command"}
+    return [whole.get(t["name"], t) for t in slim_tools(tools, "deep", have)]
+
+
+def prepare_coding(body, thread, tools_of):
+    have = levels.get(thread, set()) | used_groups(body["input"])
+    for item in body["input"]:
+        if item.get("role") in ("developer", "system") and isinstance(item.get("content"), list):
+            item["content"] = [{**p, "text": short_rules(p["text"])} if (p.get("text") or "").lstrip().startswith("<permissions instructions>") else p for p in item["content"]]
+    tools_of(body)
+    body["full_tools"] = body.get("tools") or []
+    body["tools"] = coding_tools(body["full_tools"], have)
 
 
 def text_of(item):

@@ -106,6 +106,10 @@ try {
             Start-Sleep 1
             $state = try { (Invoke-RestMethod 'http://127.0.0.1:8787/status' -TimeoutSec 5).power } catch { $state }
         }
+        for ($n = 0; $state -eq 'closing' -and $n -lt 240; $n++) {  # it is ending already
+            Start-Sleep 1
+            $state = try { (Invoke-RestMethod 'http://127.0.0.1:8787/status' -TimeoutSec 5).power } catch { 'off' }
+        }
         if ($state -notin $free) { throw 'Onyx is running. Shut it down in its settings, then try again.' }
         $busy | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }

@@ -761,6 +761,11 @@ pub fn show_setup(address: &str) -> Result<(), String> {
     if address.starts_with("https://") || address.starts_with("http://127.0.0.1:") { start(&format!("{address}/setup")) } else { Err("Not connected to Onyx yet.".into()) }
 }
 
+/// Onyx on this PC, in the browser: while it is off, that page can choose another model.
+pub fn show_here() -> Result<(), String> {
+    start("http://127.0.0.1:8787")
+}
+
 fn start(what: &str) -> Result<(), String> {
     let code = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }.0 as isize;
     if code > 32 { Ok(()) } else { Err(format!("Windows could not open {what} (error {code}).")) }
