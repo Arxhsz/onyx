@@ -120,7 +120,7 @@ Onyx is never open to the internet. Your devices reach the PC through [Tailscale
 | Android 10 or newer | `Onyx-Android.apk` from the [release](../../releases) |
 | Linux | `Onyx-Linux.AppImage` or `Onyx-Linux.deb` from the [release](../../releases) |
 | iPhone and iPad with iOS 26 | `Onyx-iPhone.ipa` with [Sideloadly](https://sideloadly.io) and your own Apple account, or [build it](#build-it-yourself) with Xcode. With a free account it has to be installed again after 7 days |
-| Mac with an Apple chip and macOS 26 | [build it](#build-it-yourself) with Xcode |
+| Mac with an Apple chip and macOS 26 | `Onyx-Mac.zip`: unpack it and move Onyx to Applications. It is not notarised by Apple, so the first time macOS stops it: *System Settings, Privacy & Security, Open Anyway*. Or [build it](#build-it-yourself) with Xcode |
 | Anything else | open the address in a browser |
 
 ### What each app can do

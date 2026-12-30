@@ -13,5 +13,9 @@ have="sha512-$(openssl dgst -sha512 -binary "$work/codex.tgz" | base64 | tr -d '
 tar xzf "$work/codex.tgz" -C "$work"
 codex=$(find "$work/package" -type f -path '*/bin/codex' | head -1)
 [[ -n $codex ]] || { echo "this package looks different than expected"; exit 1; }
+# their licences go along with them
+for f in LICENSE NOTICE; do curl -fsSL -o "$work/Codex-$f.txt" "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/$f"; done
+curl -fsSL -o "$work/ripgrep-LICENSE.txt" https://raw.githubusercontent.com/BurntSushi/ripgrep/master/LICENSE-MIT
 mv "${codex:h:h}" engine
+mv "$work"/*.txt engine/
 echo "Codex is in engine"
