@@ -85,19 +85,24 @@ async def main():
         async with web.ws_connect(BASE + "/ws", headers={"Origin": BASE, "Cookie": session}, max_msg_size=0) as ws:
             await ws.send_json({"op": "visible", "on": True})
             await ws.send_json({"op": "new", "mode": "chat"})
-            chat, words, end = None, "", time.time() + 1800  # a cloud computer reads the long beginning very slowly
+            say = lambda: ws.send_json({"op": "send", "threadId": chat, "text": "Say hello in one short sentence.", "images": [], "files": [], "mode": "chat"})
+            chat, words, asked, end = None, "", 1, time.time() + 1800  # a cloud computer reads the long beginning very slowly
             while time.time() < end:
                 msg = await ws.receive_json(timeout=max(1, end - time.time()))
                 if msg["type"] == "thread" and not chat:
                     chat = msg["thread"]["id"]
-                    await ws.send_json({"op": "send", "threadId": chat, "text": "Say hello in one short sentence.", "images": [], "files": [], "mode": "chat"})
+                    await say()
                 elif msg["type"] == "error":
                     raise SystemExit(f"FAILED: {msg}")
                 elif msg.get("method") == "item/completed" and msg["params"]["item"]["type"] == "agentMessage":
                     words = msg["params"]["item"]["text"]
                 elif msg.get("method") == "turn/completed" and chat:
                     print("turn:", msg["params"]["turn"].get("status"), msg["params"]["turn"].get("error"), "\nanswer:", words[:300], flush=True)
-                    assert words.strip(), "no answer"
+                    if not words.strip():  # so small a model sometimes only thinks
+                        assert asked < 3, "no answer"
+                        asked += 1
+                        await say()
+                        continue
                     print("Setup: all fine", flush=True)
                     return
             raise SystemExit("TOO LONG: the answer")
