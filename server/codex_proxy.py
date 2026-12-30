@@ -288,6 +288,15 @@ def make_room(body, need):
     return saved
 
 
+CRASH = re.compile(r"json\.exception|\.at\(.*not found|out_of_range")
+
+
+def plain_crash(message):
+    """llama-server's own engine sometimes throws a raw C++ exception instead of finishing a reply, usually
+    when the model's words briefly look like a broken tool call. Not data loss: only that one reply failed."""
+    return "The AI engine could not finish that reply. Try asking again." if CRASH.search(str(message or "")) else None
+
+
 def too_long(raw):
     """(tokens of the request, size of the context) from the model server's refusal, or None."""
     try:
@@ -865,10 +874,16 @@ class Relay(BaseHTTPRequestHandler):
                             counts.work.put((self.headers["thread-id"], found, usage))
                             if (usage.get("input_tokens") or 0) > 500:
                                 door.letters = min(8, max(2, len(data) / usage["input_tokens"]))
-                    if names and line.startswith(b"data: {"):
+                    if line.startswith(b"data: {") and (b"json.exception" in line or b"out_of_range" in line or names):
                         event = json.loads(line[6:])
-                        restore(event, names)
-                        line = b"data: " + json.dumps(event).encode() + b"\n"
+                        error = event.get("error") or (event.get("response") or {}).get("error") or {}
+                        plain = plain_crash(error.get("message"))
+                        if plain:
+                            error["message"] = plain
+                        if names:
+                            restore(event, names)
+                        if plain or names:
+                            line = b"data: " + json.dumps(event).encode() + b"\n"
                     drafts.feed(self.headers.get("thread-id"), line)
                     self.wfile.write(line)
                     self.wfile.flush()
