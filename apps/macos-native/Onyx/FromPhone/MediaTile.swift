@@ -68,6 +68,7 @@ struct MediaTile: View {
     @State private var gone = false
     @State private var opening = false
     @State private var look: URL?
+    @State private var gallery: GalleryStart?
 
     private var box: CGSize {  // reserved from the start, so nothing jumps when the picture arrives
         let w = max(1, media.width), h = max(1, media.height), scale = min(230 / w, 260 / h)
@@ -98,7 +99,8 @@ struct MediaTile: View {
         .buttonStyle(PressStyle())
         .disabled(gone)
         .accessibilityLabel(gone ? "No longer on the PC" : media.isImage ? "Sent picture" : "File " + media.name)
-        .quickLookPreview($look)
+        .quickLookPreview($look)  // for files; pictures stay in the app
+        .sheet(item: $gallery) { start in GalleryView(start: start).frame(width: 980, height: 720) }
         .task(id: media.id) {
             guard media.isImage, image == nil else { return }
             switch await store.media(media, thumb: true) {
@@ -113,6 +115,11 @@ struct MediaTile: View {
 
     private func open() {
         guard !opening else { return }
+        if media.isImage {
+            let all = store.chatPictures
+            gallery = GalleryStart(pictures: all.contains { $0.id == media.id } ? all : [GalleryPicture(source: .chat(media))], first: media.id)
+            return
+        }
         opening = true
         Task {
             let result = await store.media(media, thumb: false)

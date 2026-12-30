@@ -1463,3 +1463,38 @@ fn the_tour_goes_through_all_pages() {
     w.key(egui::Key::Enter);
     assert!(w.app.panel.is_none(), "Start ends it");
 }
+
+#[test]
+fn the_viewer_goes_to_the_next_picture() {
+    let mut w = Window::new();
+    w.chats(1);
+    w.open_chat(0);
+    for n in 0..3 {
+        w.say(json!({"type": "event", "method": "item/completed", "params": {"threadId": "c0", "item": {"type": "userMessage", "id": format!("p{n}"), "content": [
+            {"type": "text", "text": format!("picture {n}")}, {"type": "localImage", "media": format!("m{n}"), "width": 900, "height": 600}]}}}));
+    }
+    w.settle();
+    let kept = crate::model::Kept::in_chat(&crate::model::Media { id: "m1".into(), picture: true, name: String::new(), size: 1, width: 900., height: 600. });
+    let all = egui::Rect::from_min_size(egui::pos2(300., 300.), egui::vec2(100., 100.));
+    w.app.viewer = Some(crate::pictures::Viewer::new(crate::model::Picture::plain("m1", 900., 600.), Some(kept), all));
+    w.settle();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    w.settle();
+    w.shot("viewer-row");
+    let shown = |w: &Window| w.app.viewer.as_ref().map(|v| v.picture.id.clone()).unwrap_or_default();
+    assert_eq!(shown(&w), "m1");
+    w.key(egui::Key::ArrowRight);
+    w.settle();
+    assert_eq!(shown(&w), "m2");
+    w.key(egui::Key::ArrowRight);
+    w.settle();
+    assert_eq!(shown(&w), "m2", "the last one");
+    let back = w.find("\u{E76B}").expect("a button to go back");
+    w.click_seen(back);
+    w.settle();
+    assert_eq!(shown(&w), "m1");
+    w.key(egui::Key::Escape);
+    std::thread::sleep(std::time::Duration::from_millis(260));
+    w.settle();
+    assert_eq!(shown(&w), "");
+}

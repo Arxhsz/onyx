@@ -258,12 +258,11 @@ function pictureTile(c) {
   img.onerror = gone;
   img.src = '/media/' + c.media + '?thumb=1';
   b.append(img);
-  b.onclick = () => {
-    const full = el('img', undefined, 'full'), save = el('a', 'Save picture', 'pick');
-    full.src = save.href = '/media/' + c.media;
-    full.style.aspectRatio = img.style.aspectRatio;
-    save.download = 'picture';
-    sheet('Picture', [full, save]);
+  b.dataset.media = c.media;
+  b.onclick = () => {  // all pictures of the chat, in their order
+    const all = [...new Set([...$('log').querySelectorAll('.shot[data-media]:not(.gone)')].map(s => s.dataset.media))];
+    if (!all.includes(c.media)) all.push(c.media);
+    gallery(all.map(id => ({src: '/media/' + id, small: '/media/' + id + '?thumb=1', name: 'picture'})), all.indexOf(c.media));
   };
   return b;
 }
@@ -2024,6 +2023,7 @@ $('libraryButton').onclick = () => {
   send({op: 'library'});
 };
 
+let shelfNow = [];  // the library as it is shown, for going from one picture to the next
 function drawShelf() {
   const want = $('shelfFind').value.trim().toLowerCase();
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.kind === shelfKind));
@@ -2033,6 +2033,7 @@ function drawShelf() {
   const top = i => pins.files.indexOf(i.id) + 1 || Infinity;
   if (!want) shown.sort((a, b) => top(a) === top(b) ? 0 : top(a) - top(b));
   if (hits) shown.sort((a, b) => (hits.has(a.id) ? hits.get(a.id).n : 1e6) - (hits.has(b.id) ? hits.get(b.id).n : 1e6));
+  shelfNow = shown;
   $('shelf').replaceChildren(...shown.map(item => {
     const b = el('button', undefined, 'thing');
     b.type = 'button';
@@ -2056,7 +2057,12 @@ function shelfItem(item) {
   const about = [item.source === 'generated' ? 'Generated' : 'Uploaded', new Date(item.at * 1000).toLocaleString(),
                  bytes(item.size), item.width ? item.width + ' × ' + item.height : ''].filter(Boolean).join(' · ');
   const nodes = [];
-  if (item.kind === 'image') { const img = el('img', undefined, 'large'); img.alt = item.name; img.src = '/library/' + item.id; nodes.push(img); }
+  if (item.kind === 'image') {
+    const img = el('img', undefined, 'large'), all = shelfNow.filter(i => i.kind === 'image'), n = all.findIndex(i => i.id === item.id);
+    img.alt = item.name; img.src = '/library/' + item.id; img.style.cursor = 'zoom-in';
+    img.onclick = () => gallery((n < 0 ? [item] : all).map(i => ({src: '/library/' + i.id, small: '/library/' + i.id + '?thumb=1', name: i.name})), Math.max(0, n));
+    nodes.push(img);
+  }
   const link = el('a', 'Download', 'pick');
   link.href = '/library/' + item.id; link.download = item.name;
   nodes.push(el('p', item.name), el('p', about, 'note'), link,

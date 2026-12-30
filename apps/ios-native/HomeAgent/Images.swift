@@ -168,8 +168,11 @@ struct Glow: View {
 }
 
 struct PictureViewer: View {
-    let picture: Picture
-    var changing: () -> Void = {}      // the changed picture appears under Images, so what is around this one can close
+    private let first: Picture
+    private let changing: () -> Void   // the changed picture appears under Images, so what is around this one can close
+    @State private var other: Picture?  // after swiping
+    @State private var way = 1.0
+    private var picture: Picture { other ?? first }
     @Environment(Store.self) private var store
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -183,6 +186,16 @@ struct PictureViewer: View {
     @State private var removing = false
     @FocusState private var typing: Bool
     @FocusState private var commenting: Bool
+
+    init(picture: Picture, changing: @escaping () -> Void = {}) { first = picture; self.changing = changing }
+
+    /// To the one before or after, unless there are comments on this one.
+    private func go(_ step: Int) {
+        let all = store.pictures.filter { $0.percent == nil }
+        guard marks.isEmpty, let now = all.firstIndex(where: { $0.id == picture.id }), all.indices.contains(now + step) else { return }
+        way = Double(step)
+        withAnimation(.snappy(duration: 0.28)) { (other, image, saved, problem) = (all[now + step], nil, false, "") }
+    }
 
     private var ready: [Mark] { marks.filter { !$0.text.isEmpty } }
 
@@ -209,7 +222,7 @@ struct PictureViewer: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .task { image = await store.picture(picture.id) }
+        .task(id: picture.id) { let loaded = await store.picture(picture.id); if !Task.isCancelled { withAnimation(.easeOut(duration: 0.15)) { image = loaded } } }
         .sensoryFeedback(.impact(weight: .light), trigger: marks.count)
         .sensoryFeedback(.success, trigger: saved) { _, now in now }
         .confirmationDialog("Remove this picture? The file stays on your PC in the 'removed' folder.", isPresented: $removing, titleVisibility: .visible) {
@@ -249,6 +262,9 @@ struct PictureViewer: View {
         .aspectRatio(picture.width / max(1, picture.height), contentMode: .fit)
         .clipShape(.rect(cornerRadius: 18))
         .accessibilityIdentifier("canvas")
+        .id(picture.id)
+        .transition(.asymmetric(insertion: .offset(x: way * 420).combined(with: .opacity), removal: .offset(x: -way * 420).combined(with: .opacity)))
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { if abs($0.translation.width) > 60, abs($0.translation.width) > 2 * abs($0.translation.height) { go($0.translation.width < 0 ? 1 : -1) } })
     }
 
     @ViewBuilder private var bottom: some View {

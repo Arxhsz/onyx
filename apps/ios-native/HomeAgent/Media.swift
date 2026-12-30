@@ -67,6 +67,8 @@ struct MediaTile: View {
     @State private var gone = false
     @State private var opening = false
     @State private var look: URL?
+    @State private var gallery: GalleryStart?
+    @Namespace private var space
 
     private var box: CGSize {  // reserved from the start, so nothing jumps when the picture arrives
         let w = max(1, media.width), h = max(1, media.height), scale = min(230 / w, 260 / h)
@@ -83,6 +85,7 @@ struct MediaTile: View {
                     .overlay { if let image { Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity) } }
                     .overlay { if opening { OnyxSpinner(size: 30) } }
                     .clipShape(.rect(cornerRadius: 16))
+                    .matchedTransitionSource(id: media.id, in: space)
             } else {
                 HStack(spacing: 10) {
                     if opening { OnyxSpinner(size: 20) } else { Image(systemName: "doc.text").font(.title3) }
@@ -97,7 +100,8 @@ struct MediaTile: View {
         .buttonStyle(PressStyle())
         .disabled(gone)
         .accessibilityLabel(gone ? "No longer on the PC" : media.isImage ? "Sent picture" : "File " + media.name)
-        .quickLookPreview($look)
+        .quickLookPreview($look)  // for files; pictures stay in the app
+        .fullScreenCover(item: $gallery) { GalleryView(start: $0).navigationTransition(.zoom(sourceID: media.id, in: space)) }
         .task(id: media.id) {
             guard media.isImage, image == nil else { return }
             switch await store.media(media, thumb: true) {
@@ -112,6 +116,11 @@ struct MediaTile: View {
 
     private func open() {
         guard !opening else { return }
+        if media.isImage {
+            let all = store.chatPictures
+            gallery = GalleryStart(pictures: all.contains { $0.id == media.id } ? all : [GalleryPicture(source: .chat(media))], first: media.id)
+            return
+        }
         opening = true
         Task {
             let result = await store.media(media, thumb: false)

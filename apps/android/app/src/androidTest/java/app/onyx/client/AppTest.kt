@@ -53,6 +53,24 @@ class AppTest {
         assertNotNull("the answer arrives", phone.wait(Until.findObject(By.textContains("your own PC")), 30000))
         shot("android-answer")
 
+        // the pictures of a chat stay in the app, one after the other
+        phone.findObject(By.desc("Chats")).click()
+        val chat = phone.wait(Until.findObject(By.textContains("Lighthouses")), 8000)
+        assertNotNull("the list of chats", chat)
+        shot("android-list")
+        chat.click()
+        val tile = phone.wait(Until.findObject(By.clazz("android.widget.Image")), 10000)
+        assertNotNull("pictures in the chat", tile)
+        shot("android-pictures")
+        tile.click()
+        assertNotNull("the first of three", phone.wait(Until.findObject(By.textContains("1 of 3")), 8000))
+        phone.swipe(phone.displayWidth * 9 / 10, phone.displayHeight / 2, phone.displayWidth / 10, phone.displayHeight / 2, 12)
+        assertNotNull("a swipe brings the next one", phone.wait(Until.findObject(By.textContains("2 of 3")), 5000))
+        shot("android-viewer")
+        phone.pressBack()
+        assertTrue("the back button closes only the picture", phone.wait(Until.gone(By.textContains("2 of 3")), 5000))
+        assertNotNull(phone.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000))
+
         // away from the app: it goes on, and tells when the reply is there
         phone.findObject(By.clazz("android.widget.EditText")).text = "And once more"
         Thread.sleep(500)

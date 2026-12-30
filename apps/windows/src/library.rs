@@ -94,6 +94,38 @@ impl App {
         }
     }
 
+    /// What the filter and the search leave, in the order it is shown.
+    pub fn shelf_shown(&self, items: &[Kept]) -> Vec<(Kept, String)> {
+        let want = self.shelf.search.trim().to_lowercase();
+        let fits = |k: &&Kept| self.shelf.filter == 0 || k.picture == (self.shelf.filter == 1);
+        // best matches first, then anything else whose name fits
+        let mut shown: Vec<(Kept, String)> = Vec::new();
+        if let Some((_, hits)) = self.shelf.answer.as_ref().filter(|a| !want.is_empty() && a.0.to_lowercase() == want) {
+            for hit in hits {
+                let Some(k) = items.iter().find(|k| k.id == hit.id).filter(fits) else { continue };
+                let hint = match hit.why.as_str() {
+                    "looks" => "Looks like it".into(),
+                    "words" | "text" | "prompt" if !hit.snippet.trim().is_empty() => format!("“{}”", hit.snippet.trim()),
+                    "words" => "Words in the picture".into(),
+                    "text" => "In the text".into(),
+                    "prompt" => "In its description".into(),
+                    _ => String::new(),
+                };
+                shown.push((k.clone(), hint));
+            }
+        }
+        for k in items.iter().filter(fits).filter(|k| want.is_empty() || k.name.to_lowercase().contains(&want)) {
+            if want.is_empty() || !shown.iter().any(|s| s.0.id == k.id) {
+                shown.push((k.clone(), String::new()));
+            }
+        }
+        let pinned = self.pins.as_ref().map_or(&[][..], |p| &p.files);
+        if want.is_empty() && !pinned.is_empty() {
+            shown.sort_by_key(|s| pinned.iter().position(|p| *p == s.0.id).unwrap_or(usize::MAX));
+        }
+        shown
+    }
+
     pub fn library_view(&mut self, ui: &mut Ui) {
         let all = ui.max_rect().shrink2(vec2(22., 0.));
         let mut top = ui.new_child(UiBuilder::new().id_salt("bar").max_rect(Rect::from_min_size(all.min + vec2(0., 8.), vec2(all.width(), 36.))));
@@ -134,33 +166,7 @@ impl App {
             spinner(ui, space.center(), 11., DIM);
             return;
         };
-        let want = self.shelf.search.trim().to_lowercase();
-        let fits = |k: &&Kept| self.shelf.filter == 0 || k.picture == (self.shelf.filter == 1);
-        // best matches first, then anything else whose name fits
-        let mut shown: Vec<(Kept, String)> = Vec::new();
-        if let Some((_, hits)) = self.shelf.answer.as_ref().filter(|a| !want.is_empty() && a.0.to_lowercase() == want) {
-            for hit in hits {
-                let Some(k) = items.iter().find(|k| k.id == hit.id).filter(fits) else { continue };
-                let hint = match hit.why.as_str() {
-                    "looks" => "Looks like it".into(),
-                    "words" | "text" | "prompt" if !hit.snippet.trim().is_empty() => format!("“{}”", hit.snippet.trim()),
-                    "words" => "Words in the picture".into(),
-                    "text" => "In the text".into(),
-                    "prompt" => "In its description".into(),
-                    _ => String::new(),
-                };
-                shown.push((k.clone(), hint));
-            }
-        }
-        for k in items.iter().filter(fits).filter(|k| want.is_empty() || k.name.to_lowercase().contains(&want)) {
-            if want.is_empty() || !shown.iter().any(|s| s.0.id == k.id) {
-                shown.push((k.clone(), String::new()));
-            }
-        }
-        let pinned = self.pins.as_ref().map_or(&[][..], |p| &p.files);
-        if want.is_empty() && !pinned.is_empty() {
-            shown.sort_by_key(|s| pinned.iter().position(|p| *p == s.0.id).unwrap_or(usize::MAX));
-        }
+        let shown = self.shelf_shown(items);
         if shown.is_empty() {
             let (big, small) = if items.is_empty() { ("Nothing here yet", "Files you attach and pictures you make show up here.") } else { ("Nothing found", "Try another name or filter.") };
             ui.painter().text(space.center() - vec2(0., 34.), Align2::CENTER_CENTER, big, bold(22.), TEXT);

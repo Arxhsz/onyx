@@ -71,6 +71,7 @@ pub struct Viewer {
     from: Rect,
     opened: Instant,
     closing: Option<Instant>,
+    turned: Option<Instant>, // when it came by going to the next one
     marks: Vec<Mark>,
     chosen: Option<usize>,
     words: String,
@@ -80,11 +81,25 @@ pub struct Viewer {
 
 impl Viewer {
     pub fn new(picture: Picture, kept: Option<Kept>, from: Rect) -> Self {
-        Viewer { picture, kept, web: None, from, opened: Instant::now(), closing: None, marks: vec![], chosen: None, words: String::new(), overall: String::new(), focus: false }
+        Viewer { picture, kept, web: None, from, opened: Instant::now(), closing: None, turned: None, marks: vec![], chosen: None, words: String::new(), overall: String::new(), focus: false }
     }
 }
 
 impl App {
+    /// The pictures that lie around the one in the viewer: of the chat, of the Library as it is shown, or all that were made.
+    fn row(&self, v: &Viewer) -> Vec<(Picture, Option<Kept>)> {
+        match &v.kept {
+            _ if v.web.is_some() => vec![],
+            Some(k) if k.in_chat => {
+                let mut seen = std::collections::HashSet::new();
+                let media = self.above.iter().chain(&self.entries).flat_map(|e| &e.item.media);
+                media.filter(|m| m.picture && seen.insert(m.id.as_str())).map(|m| { let k = Kept::in_chat(m); (Picture::plain(&k.id, k.width, k.height), Some(k)) }).collect()
+            }
+            Some(_) => self.library.iter().flat_map(|items| self.shelf_shown(items)).map(|(k, _)| k).filter(|k| k.picture).map(|k| (Picture::plain(&k.id, k.width, k.height), Some(k))).collect(),
+            None => self.pictures.iter().filter(|p| p.percent.is_none()).map(|p| (p.clone(), None)).collect(),
+        }
+    }
+
     /// The texture under this name and how long ago it came; asks for it when it is missing.
     pub fn shot(&mut self, name: &str, longest: u32) -> Option<(egui::TextureId, Instant)> {
         let now = Instant::now();
@@ -254,7 +269,7 @@ impl App {
         let mut close = v.closing.is_none() && self.panel.is_none() && self.removing.is_none() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let mut area = ui.new_child(UiBuilder::new().id_salt("viewer").max_rect(all).sense(Sense::click()));
         area.interact(all, egui::Id::unique("viewer back"), Sense::click_and_drag()); // nothing below gets the clicks
-        area.painter().rect_filled(all, 0, Color32::from_black_alpha((255. * t) as u8));
+        area.painter().rect_filled(all, 0, Color32::from_black_alpha(if v.turned.is_some() && v.closing.is_none() { 255 } else { (255. * t) as u8 }));
         area.multiply_opacity(t);
         let inner = all.shrink(14.);
 
@@ -305,6 +320,44 @@ impl App {
             return;
         }
         let comments = v.kept.as_ref().is_none_or(|k| k.made);
+
+        // the pictures before and after it
+        let row = self.row(&v);
+        let mut step = 0_isize;
+        if let Some(now) = row.iter().position(|(p, _)| p.id == v.picture.id) && row.len() > 1 && v.closing.is_none() {
+            let words = line(&area, &format!("{} of {}", now + 1, row.len()), font(13.), DIM, 120.);
+            area.painter().galley(pos2(inner.center().x - words.size().x / 2., inner.top() + 20. - words.size().y / 2.), words, DIM);
+            // with comments on it, it stays
+            if v.marks.is_empty() && v.chosen.is_none() {
+                for (way, icon, tip, x) in [(-1, icons::CHEVRON_LEFT, "Previous picture (←)", inner.left()), (1, icons::CHEVRON_RIGHT, "Next picture (→)", inner.right() - 40.)] {
+                    if row.get(now.wrapping_add_signed(way)).is_some() {
+                        let spot = Rect::from_min_size(pos2(x, inner.center().y - 20.), vec2(40., 40.));
+                        let mut side = area.new_child(UiBuilder::new().id_salt(tip).max_rect(spot));
+                        if icon_button_in(&mut side, icon, tip, 40., RAISED, TEXT).clicked() {
+                            step = way;
+                        }
+                    }
+                }
+                let typing = area.ctx().memory(|m| m.focused().is_some()) && !v.overall.is_empty();
+                if step == 0 && !typing && self.panel.is_none() && self.removing.is_none() {
+                    let (left, right) = area.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::ArrowLeft), i.consume_key(Modifiers::NONE, Key::ArrowRight)));
+                    step = isize::from(right) - isize::from(left);
+                }
+                // two fingers to the side on a touchpad, one picture for each swipe
+                let push = area.input(|i| i.smooth_scroll_delta.x);
+                if step == 0 && push.abs() > 6. && v.turned.is_none_or(|t| t.elapsed() > Duration::from_millis(450)) {
+                    step = if push < 0. { 1 } else { -1 };
+                }
+            }
+            if step != 0 && let Some((picture, kept)) = row.get(now.wrapping_add_signed(step)).cloned() {
+                let far = pos2(all.center().x + step as f32 * 90., all.center().y);
+                let mut next = Viewer::new(picture, kept, Rect::from_center_size(far, inner.size() * 0.6));
+                (next.turned, next.opened) = (Some(Instant::now()), Instant::now() - Duration::from_millis(90));
+                area.ctx().request_repaint();
+                self.viewer = Some(next);
+                return;
+            }
+        }
 
         let place = Rect::from_min_max(inner.min + vec2(0., 50.), inner.max - vec2(0., if comments { 104. } else { 0. }));
         let shape = v.picture.width / v.picture.height.max(1.);

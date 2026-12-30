@@ -18,6 +18,12 @@ def said(n, words, answer, *between):
     return {"id": f"turn{n}", "items": items, "status": "completed", "startedAt": NOW - 900, "completedAt": NOW - 880, "durationMs": 20000}
 
 
+def sent(n, words, answer, *pictures):
+    turn = said(n, words, answer)
+    turn["items"][0]["content"] += [{"type": "localImage", "media": p, "width": 1500, "height": 1000} for p in pictures]
+    return turn
+
+
 def ran(n, command, out):
     return {"type": "commandExecution", "id": f"c{n}", "command": command, "cwd": WORK, "status": "completed", "exitCode": 0, "aggregatedOutput": out, "durationMs": 900, "commandActions": []}
 
@@ -36,7 +42,7 @@ title.textContent = open ? `Open until ${open.end}` : 'Closed today';
 I opened it in the browser at phone and desktop size, and both look right."""
 CHATS = {
     "tea": ["Tea shop website", 60, "coding", [said(1, "Build a small website for a tea shop. Fast and simple, please.", SITE, ran(1, "npm test", "12 passed"))]],
-    "lighthouse": ["Lighthouses on the coast", 3400, "chat", [said(2, "Why do lighthouses have different patterns?", "So that a ship can tell **which** lighthouse it sees.\n\n- By day, the stripes and colours tell them apart\n- By night, each has its own rhythm of flashes\n\nSailors look the rhythm up on their chart and know where they are.")]],
+    "lighthouse": ["Lighthouses on the coast", 3400, "chat", [sent(8, "Which of my three pictures is the best for a poster?", "**The second one.** The stripes stand out against the hills, and the empty sky leaves room for a title.", "evening", "morning", "night"), said(2, "Why do lighthouses have different patterns?", "So that a ship can tell **which** lighthouse it sees.\n\n- By day, the stripes and colours tell them apart\n- By night, each has its own rhythm of flashes\n\nSailors look the rhythm up on their chart and know where they are.")]],
     "trip": ["Three days in Lisbon", 8000, "chat", [said(3, "Plan three days in Lisbon without a car.", "| Day | Morning | Afternoon |\n|---|---|---|\n| 1 | Alfama on foot | Castle and the river |\n| 2 | Tram 28 | Belém |\n| 3 | Train to Sintra | Back for dinner |")]],
     "bread": ["Sourdough timing", 90000, "chat", [said(4, "When do I start the dough for bread at noon?", "Start it **the evening before**, at about eight.")]],
     "sort": ["Faster sorting in Rust", 100000, "coding", [said(5, "Make this sort faster.", "It now takes 40 ms instead of 310 ms.")]],
@@ -163,13 +169,25 @@ async def file(request):
     return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
+async def media(request):
+    path = os.path.join(HERE, "pictures", os.path.basename(request.match_info["name"]) + ".jpg")
+    if not os.path.isfile(path):
+        raise web.HTTPNotFound()
+    return web.FileResponse(path)
+
+
+async def upload(request):
+    await request.read()
+    return web.json_response({"name": "evening"})
+
+
 async def transcribe(request):
     size = len(await request.read())
     return web.json_response({"text": "hello from the microphone" if size > 500 else ""})
 
 
 app = web.Application(client_max_size=1 << 28)
-app.add_routes([web.get("/ws", socket), web.get("/status", status), web.post("/login", login), web.post("/transcribe", transcribe), web.get("/{name:[^/]*}", file)])
+app.add_routes([web.get("/ws", socket), web.get("/status", status), web.post("/login", login), web.post("/transcribe", transcribe), web.post("/upload", upload), web.get("/media/{name}", media), web.get("/{name:[^/]*}", file)])
 if __name__ == "__main__":
     print(f"http://127.0.0.1:{PORT}  passcode: demo-pass", flush=True)
     web.run_app(app, host="127.0.0.1", port=PORT, print=None)

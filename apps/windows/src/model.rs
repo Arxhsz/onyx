@@ -189,6 +189,14 @@ pub struct Kept {
     pub height: f32,
 }
 
+impl Kept {
+    /// A picture in a message.
+    pub fn in_chat(m: &Media) -> Self {
+        let name = if m.name.is_empty() { "picture.png".into() } else { m.name.clone() };
+        Kept { id: m.id.clone(), picture: true, made: false, in_chat: true, name, size: m.size, at: 0, thread: None, width: m.width.max(1.), height: m.height.max(1.) }
+    }
+}
+
 /// One hit of a search in the Library.
 pub struct Found {
     pub id: String,

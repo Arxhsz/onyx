@@ -25,6 +25,16 @@ const { _electron } = require('playwright-core'), assert = require('node:assert'
   await page.getByText('your own PC').first().waitFor({ timeout: 20000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: shots + '/linux-answer.png' });
+  // the pictures of a chat, one after the other
+  await page.evaluate(() => openChat('lighthouse'));
+  await page.locator('.shot').first().click();
+  await page.getByText('1 of 3').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.getByText('2 of 3').waitFor();
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: shots + '/linux-pictures.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.galleryBox', { state: 'detached' });
   // links go to the browser, never into this window
   await app.evaluate(({ shell }) => { global.opened = []; shell.openExternal = url => { global.opened.push(url); return Promise.resolve(); }; });
   await page.evaluate(() => window.open('https://example.com/x'));

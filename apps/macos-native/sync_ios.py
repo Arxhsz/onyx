@@ -94,7 +94,12 @@ write("MemoryPage.swift", read("HomeAgent/MemoryPage.swift"))
 write("More.swift", read("HomeAgent/More.swift"))
 write("Talk.swift", read("HomeAgent/Talk.swift"))
 write("Power.swift", read("HomeAgent/Power.swift"))
-write("MediaTile.swift", read("HomeAgent/Media.swift"))
+MAC = "GalleryView(start: start).frame(width: 980, height: 720)"
+write("MediaTile.swift", change("Media", read("HomeAgent/Media.swift"),
+      ("                    .matchedTransitionSource(id: media.id, in: space)\n", ""),
+      ("    @Namespace private var space\n", ""),
+      (".fullScreenCover(item: $gallery) { GalleryView(start: $0).navigationTransition(.zoom(sourceID: media.id, in: space)) }", ".sheet(item: $gallery) { start in " + MAC + " }")))
+write("Gallery.swift", read("HomeAgent/Gallery.swift"))
 write("Personal.swift", change("Personal", read("HomeAgent/Personal.swift"),
       ('TextField("Not given", text: $mine.name).textContentType(.givenName)', 'TextField("", text: $mine.name, prompt: Text("Not given")).multilineTextAlignment(.leading)'),
       ('TextField("Nothing", text: text, axis: .vertical)', 'TextField("", text: text, prompt: Text("Nothing"), axis: .vertical).multilineTextAlignment(.leading)'),
@@ -135,6 +140,8 @@ library = change("Library", library,
                  (", placement: .navigationBarDrawer(displayMode: .always)", ""),
                  (".fullScreenCover(item: $opened) { PictureViewer(picture: $0) { dismiss() } }",
                   ".sheet(item: $opened) { PictureViewer(picture: $0) { dismiss() }.frame(width: 720, height: 800) }"),
+                 (".fullScreenCover(item: $gallery, onDismiss:", ".sheet(item: $gallery, onDismiss:"),
+                 ("gallery = nil }\n        }", "gallery = nil }.frame(width: 980, height: 720)\n        }"),
                  ("        .sheet(item: $sharing) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }\n", ""),
                  ("    @State private var sharing: Shared?\n", ""),
                  (".pickerStyle(.segmented).padding(.horizontal, 14)", ".pickerStyle(.segmented).labelsHidden().frame(width: 280).padding(.horizontal, 14)"),
@@ -168,6 +175,6 @@ write("ChimeRow.swift", "import SwiftUI\n\n" + cut("Panels", panels, "struct Chi
 sounds = os.path.join(HERE, "Onyx", "Sounds")
 os.makedirs(sounds, exist_ok=True)
 for name in ("approval", "question", "error", "complete", "listen", "heard"):
-    shutil.copyfile(os.path.join(HERE, "..", "sounds", f"onyx-{name}.wav"), os.path.join(sounds, f"onyx-{name}.wav"))
+    shutil.copyfile(os.path.join(HERE, "..", "..", "server", "sounds", f"onyx-{name}.wav"), os.path.join(sounds, f"onyx-{name}.wav"))
 write("HomeLabel.swift", "import SwiftUI\n\n" + cut("MainView", read("HomeAgent/MainView.swift"), "struct HomeLabel"))
 print("copied from ios-native")

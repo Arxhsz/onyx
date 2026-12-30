@@ -29,12 +29,12 @@ pub enum Sound {
 pub const SOUNDS: [(Sound, &str); 4] = [(Sound::Approval, "Approval needed"), (Sound::Question, "Question"), (Sound::Complete, "Finished"), (Sound::Error, "Error")];
 
 static FILES: [(&str, &[u8]); 6] = [
-    ("onyx-approval.wav", include_bytes!("../../sounds/onyx-approval.wav")),
-    ("onyx-question.wav", include_bytes!("../../sounds/onyx-question.wav")),
-    ("onyx-error.wav", include_bytes!("../../sounds/onyx-error.wav")),
-    ("onyx-complete.wav", include_bytes!("../../sounds/onyx-complete.wav")),
-    ("onyx-listen.wav", include_bytes!("../../sounds/onyx-listen.wav")),
-    ("onyx-heard.wav", include_bytes!("../../sounds/onyx-heard.wav")),
+    ("onyx-approval.wav", include_bytes!("../../../server/sounds/onyx-approval.wav")),
+    ("onyx-question.wav", include_bytes!("../../../server/sounds/onyx-question.wav")),
+    ("onyx-error.wav", include_bytes!("../../../server/sounds/onyx-error.wav")),
+    ("onyx-complete.wav", include_bytes!("../../../server/sounds/onyx-complete.wav")),
+    ("onyx-listen.wav", include_bytes!("../../../server/sounds/onyx-listen.wav")),
+    ("onyx-heard.wav", include_bytes!("../../../server/sounds/onyx-heard.wav")),
 ];
 
 /// Test copies write down what they did.

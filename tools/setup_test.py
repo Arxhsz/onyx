@@ -23,7 +23,7 @@ async def until(what, seconds, look):
 
 
 def tell_logs():
-    for name in ("setup.log", "phone-app.log", "model.log"):
+    for name in ("setup.log", "phone-codex-server.log", "phone-app.log", "model.log"):
         path = os.path.join(ROOT, name)
         if os.path.exists(path):
             with open(path, encoding="utf-8", errors="replace") as f:

@@ -31,6 +31,8 @@ struct LibraryView: View {
     @State private var kind = 0
     @State private var opened: Picture?
     @State private var look: URL?
+    @State private var gallery: GalleryStart?
+    @State private var next: Picture?
     @State private var removing: LibraryItem?
     @State private var fetching: String?
     @State private var problem = ""
@@ -79,7 +81,10 @@ struct LibraryView: View {
         }
         .animation(.snappy, value: shown.map(\.id))
         .task { await store.loadLibrary() }
-        .quickLookPreview($look)
+        .quickLookPreview($look)  // for files; pictures stay in the app
+        .sheet(item: $gallery, onDismiss: { opened = next; next = nil }) { start in
+            GalleryView(start: start) { item in next = made(item); gallery = nil }.frame(width: 980, height: 720)
+        }
         .sheet(item: $opened) { PictureViewer(picture: $0) { dismiss() }.frame(width: 720, height: 800) }
         .confirmationDialog("Remove \"\(removing?.name ?? "")\"? The file stays on your PC in the 'removed' folder.",
                             isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, titleVisibility: .visible, presenting: removing) { item in
@@ -134,8 +139,10 @@ struct LibraryView: View {
         Button("Remove", systemImage: "trash", role: .destructive) { removing = item }.tint(.red)
     }
 
+    private func made(_ item: LibraryItem) -> Picture? { store.pictures.first { $0.percent == nil && LibraryItem.id(ofPicture: $0.id) == item.id } }
+
     private func open(_ item: LibraryItem) {
-        if item.generated, let picture = store.pictures.first(where: { $0.percent == nil && LibraryItem.id(ofPicture: $0.id) == item.id }) { opened = picture }
+        if item.isImage { gallery = GalleryStart(pictures: shown.filter(\.isImage).map { GalleryPicture(source: .library($0)) }, first: item.id) }
         else { fetch(item) { look = $0 } }
     }
 

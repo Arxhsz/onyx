@@ -171,6 +171,28 @@ final class PadTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "hello lighthouse")).firstMatch.exists, "and the chat has it")
     }
 
+    /// A picture of the chat opens inside the app, and a swipe brings the next one.
+    func testGallery() {
+        let tiles = app.buttons.matching(NSPredicate(format: "label == 'Sent picture'"))
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+        tiles.element(boundBy: tiles.count - 1).tap()
+        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+'")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 6)); sleep(2); shot("91-gallery")
+        let was = count.label
+        app.swipeRight(); sleep(1)
+        XCTAssertNotEqual(count.label, was, "another picture"); shot("92-other")
+        let now = count.label
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.doubleTap(); sleep(1); shot("93-close")
+        app.swipeLeft(); sleep(1)
+        XCTAssertEqual(count.label, now, "enlarged, a swipe moves the picture and not the row")
+        middle.doubleTap(); sleep(1)
+        app.swipeLeft(); sleep(1); XCTAssertEqual(count.label, was)
+        middle.tap(); sleep(1); shot("94-bare"); middle.tap(); sleep(1)
+        app.buttons["Close"].tap(); sleep(1)
+        XCTAssertFalse(count.exists); XCTAssertTrue(app.buttons["Chats"].exists)
+    }
+
     func testDictate() {
         app.terminate()
         app.launchEnvironment["ONYX_SPEECH_SCRIPT"] = (1...70).map { "longerword\($0)" }.joined(separator: " ")

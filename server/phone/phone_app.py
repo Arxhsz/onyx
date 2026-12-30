@@ -1675,7 +1675,7 @@ async def main():
         setting = wizard.Wizard(running=True)
         app = web.Application(middlewares=[guard], client_max_size=25 * 1024**2)
         app.add_routes([web.get("/", page("index.html")), web.get("/app.js", page("app.js")),
-                        web.get("/style.css", page("style.css")), web.get("/pictures.js", page("pictures.js")), web.get("/mark.js", page("mark.js")), web.get("/tidy.js", page("tidy.js")), web.get("/more.js", page("more.js")), web.get("/work.js", page("work.js")), web.get("/select.js", page("select.js")), web.get("/orb.js", page("orb.js")), web.get("/tour.js", page("tour.js")), web.get("/shell.js", page("shell.js")), *setting.routes(HERE), web.get("/icon.png", page("icon.png")), web.get("/onyx-listen.wav", page("onyx-listen.wav")), web.get("/onyx-heard.wav", page("onyx-heard.wav")),
+                        web.get("/style.css", page("style.css")), web.get("/pictures.js", page("pictures.js")), web.get("/mark.js", page("mark.js")), web.get("/tidy.js", page("tidy.js")), web.get("/more.js", page("more.js")), web.get("/work.js", page("work.js")), web.get("/select.js", page("select.js")), web.get("/orb.js", page("orb.js")), web.get("/tour.js", page("tour.js")), web.get("/shell.js", page("shell.js")), web.get("/gallery.js", page("gallery.js")), *setting.routes(HERE), web.get("/icon.png", page("icon.png")), web.get("/onyx-listen.wav", page("onyx-listen.wav")), web.get("/onyx-heard.wav", page("onyx-heard.wav")),
                         web.get("/manifest.webmanifest", page("manifest.webmanifest")),
                         web.get("/status", status), web.post("/power", power), web.post("/login", login), web.get("/stats", stats),
                         web.get("/context", context), web.get("/summary", summary),

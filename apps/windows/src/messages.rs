@@ -577,18 +577,7 @@ impl App {
         ui.painter().add(RectShape::filled(place, 12, Color32::from_white_alpha((255. * seen) as u8)).with_texture(texture, uv));
         ui.painter().rect_filled(place, 12, tint(Color32::WHITE, 0.06 * t));
         if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            let kept = Kept {
-                id: m.id.clone(),
-                picture: true,
-                made: false,
-                in_chat: true,
-                name: if m.name.is_empty() { "picture.png".into() } else { m.name.clone() },
-                size: m.size,
-                at: 0,
-                thread: None,
-                width: m.width.max(1.),
-                height: m.height.max(1.),
-            };
+            let kept = Kept::in_chat(m);
             self.viewer = Some(Viewer::new(Picture::plain(&m.id, kept.width, kept.height), Some(kept), place));
         }
     }
