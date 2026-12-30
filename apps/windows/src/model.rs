@@ -255,6 +255,8 @@ pub enum Incoming {
     /// This turn and everything after it is gone.
     Reverted { thread: String, turn: String },
     Pins(Pins),
+    /// What picking.py says; read by picking.rs as it is.
+    Models(Value),
     Relist,
     TurnStarted(String),
     TurnCompleted { thread: String, error: Option<String>, interrupted: bool },
@@ -547,6 +549,7 @@ pub fn parse(m: &Value) -> Option<Incoming> {
             search: some("search"),
             next: some("next"),
         },
+        "models" => Incoming::Models(m.clone()),
         "model" => {
             let names: HashMap<String, String> = m["available"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), text(v))).collect()).unwrap_or_default();
             let mut available: Vec<_> = names.into_iter().collect();

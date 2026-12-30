@@ -79,6 +79,7 @@ pub enum Panel {
     StopToEdit(Item),
     Memory,
     MemoryClear,
+    Models,
     Pictures,
     SignOut,
     More(crate::more::Sheet),
@@ -290,6 +291,7 @@ pub struct App {
     lost_at: Option<Instant>,
     pub power: Option<(String, String)>, // Onyx on the PC: off, starting, closing or waiting, and what went wrong
     pub power_percent: Option<u8>,       // how far the start is
+    pub picking: crate::picking::Models,
     pub release: Option<crate::update::Release>, // a newer Onyx that can be installed
     pub updating: Option<Result<f32, String>>,
     pub restarting: bool,                // it comes back by itself
@@ -473,6 +475,7 @@ impl App {
             lost_at: None,
             power: None,
             power_percent: None,
+            picking: Default::default(),
             release: None,
             updating: None,
             restarting: false,
@@ -1077,6 +1080,7 @@ impl App {
             }
             Incoming::Browsing(open) => self.surfing = open.into_iter().collect(),
             Incoming::Pins(pins) => self.pins = Some(pins),
+            Incoming::Models(said) => self.models_said(said),
             Incoming::Reverted { thread, turn } => {
                 let mine = self.editing.as_ref().is_some_and(|e| e.sent && e.turn == turn);
                 self.last_reply.remove(&thread);

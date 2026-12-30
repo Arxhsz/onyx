@@ -44,13 +44,12 @@ function kinds() {
   at(0);
   show('What do you want Onyx for?', 'Pick one, two or all of them. You can add the others later in Settings.', ...Object.entries(KINDS).map(([kind, [name, about]]) =>
     card('checkbox', wanted.has(kind), name, about, pc?.now?.[kind] || (kind === 'image' ? pc?.pictures : pc?.running) ? 'Set up' : '', () => { wanted.has(kind) ? wanted.delete(kind) : wanted.add(kind); kinds(); })));
-  {  // models from an earlier setup, or of another program: chosen with one click, without a download
+  if (!pc.running) {  // models from an earlier setup, or of another program: chosen with one click, without a download
     if (!lists.here) mine();
     const now = lists.here, all = now.models, line = el('div', undefined, 'line'), note = el('p', now.problem, 'warn'); note.hidden = !now.problem;
     const take = m => {
-      const now = pc.running && pc.file && m.file.toLowerCase() === pc.file.toLowerCase();
-      const b = card('button', false, m.name, m.why || [now && 'In use now', m.normal && 'Normal model, not abliterated: it can refuse things', speed(m), m.file].filter(Boolean).join(' · '), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await (pc.running ? change(m) : begin()); b.disabled = false; });
-      b.removeAttribute('aria-checked'); b.disabled = !!m.why || now; return b;
+      const b = card('button', false, m.name, m.why || [m.normal && 'Normal model, not abliterated: it can refuse things', speed(m), m.file].filter(Boolean).join(' · '), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await begin(); b.disabled = false; });
+      b.removeAttribute('aria-checked'); b.disabled = !!m.why; return b;
     };
     const search = el('button', 'Search all drives', 'soft'), file = el('button', 'Choose a file', 'soft');
     search.onclick = () => mine(true);
@@ -65,20 +64,15 @@ function kinds() {
     };
     search.disabled = now.busy; line.append(search, file);
     const words = now.busy ? el('div', now.everywhere ? 'Looking through all drives. This can take a minute or two' : 'Looking for models that are here already', 'wait')
-      : el('p', all.length ? pc.running ? 'Press one to use it. Onyx restarts with it, after the replies that are still being written.' : 'Take one of these for chat and coding, and skip the download.' : now.everywhere ? 'No model was found on your drives.' : 'None in the usual places. They can lie somewhere else:');
-    const list = [el('h2', 'Models on this computer'), words, ...all.slice(0, now.everywhere ? 30 : 12).map(take), line, note];
-    if (pc.running) {  // choosing one that is here comes first; getting another one comes after it
-      $('page').querySelector('h1').textContent = 'Choose a model';
-      const about = $('page').querySelector('p'); about.textContent = 'Or get another one. What do you want it for?';
-      $('page').querySelector('h1').after(...(pc.notice ? [el('p', pc.notice, 'warn')] : []), ...list, el('h2', 'Another model'));
-    } else $('page').append(...list);
+      : el('p', all.length ? 'Take one of these for chat and coding, and skip the download.' : now.everywhere ? 'No model was found on your drives.' : 'None in the usual places. They can lie somewhere else:');
+    $('page').append(el('h2', 'Models on this computer'), words, ...all.slice(0, now.everywhere ? 30 : 12).map(take), line, note);
   }
   if (pc?.back) {
     const b = el('button', 'Go back to the models from before', 'link');
     b.onclick = async () => { b.disabled = true; try { await ask({do: 'back'}); again('Your earlier models are chosen again.'); } catch (e) { $('page').append(trouble(e)); } };
     $('page').append(b);
   }
-  foot('Next', models, pc?.running ? () => { location.href = '/'; } : null, !wanted.size);
+  foot('Next', models, pc?.running ? () => picker() : null, !wanted.size);
 }
 
 const speed = m => ({fast: 'Fast here', good: 'Good speed here', slow: 'Slow here', no: ''})[m.how] || '';
@@ -167,23 +161,57 @@ function review() {
   foot(total ? 'Download and set up' : 'Set up', begin, models);
 }
 
-// another model that is here already: written down, and Onyx restarts with it
-async function change(m) {
-  try {
-    await ask({do: 'start', chosen: Object.fromEntries(['chat', 'coding'].map(k => [k, {here: true, file: m.file, name: m.name, mmproj: m.mmproj}])), folder});
-    let j; do { await new Promise(r => setTimeout(r, 500)); j = await ask({do: 'state'}); if (j.stage === 'getting' && j.total) return getting(); } while (j.stage === 'getting');  // the engine is missing: that is shown
-    if (j.stage !== 'done') throw new Error(j.problem || 'That did not work.');
-    const r = await (await fetch('/power', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({on: false, restart: true, when: 'done'})})).json();
-    if (r.error) throw new Error(r.error);
-    show('Changing to ' + m.name, r.power === 'waiting' ? 'A reply is still being written. Onyx restarts right after it.' : 'Onyx restarts with it. That takes a minute or two.', el('div', 'One moment', 'wait')); $('foot').replaceChildren();
-    let gone = false;
-    (async function look() {
-      let s = null; try { s = await (await fetch('/status')).json(); } catch {}
-      if (!s || s.power && s.power !== 'on') gone = true;
-      if (gone && s) { location.href = '/'; return; }  // there it shows how far it is
-      setTimeout(look, 700);
-    })();
-  } catch (e) { $('page').append(trouble(e)); }
+// Onyx is running: which model each kind of work uses. The one that is loaded steps aside for the one that is pressed.
+let tab = 'chat', both = null, had = null;
+async function models_(what) {
+  let r;
+  try { r = await fetch('/models', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(what)}); }
+  catch { throw new Error('Onyx does not answer right now. One moment.'); }
+  if (r.status === 401) throw new Error('You are signed out. Sign in to Onyx again.');
+  return r.json();
+}
+async function picker(what = {}) {
+  clearTimeout(timer);
+  try { had = await models_(what); } catch (e) { if (!had) { show('Models', '', trouble(e)); foot(); } timer = setTimeout(picker, 2000); return; }
+  if (both === null) both = !had.now.coding || had.now.chat?.file === had.now.coding?.file;
+  drawPicker();
+  if (had.looking || had.loading) timer = setTimeout(picker, 1000);
+}
+function drawPicker() {
+  step = 0; $('steps').replaceChildren();
+  const place = scrollY, tabs = el('div', undefined, 'tabs'), load = had.loading, now = had.now[tab];
+  tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'What the model is for');
+  for (const [kind, [name]] of Object.entries(KINDS)) {
+    const b = el('button', name); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', kind === tab); b.onclick = () => { tab = kind; drawPicker(); }; tabs.append(b);
+  }
+  const parts = [tabs];
+  if (load) {
+    const bar = el('div', undefined, 'bar'), fill = el('i'); fill.style.width = (load.percent || 0) + '%'; bar.append(fill);
+    parts.push(el('div', `Loading ${load.name}${load.percent ? ' ' + load.percent + '%' : ''}`, 'wait'), bar);
+  }
+  if (had.problem) { const p = el('p', had.problem, 'warn'); p.setAttribute('role', 'alert'); parts.push(p); }
+  if (tab !== 'image') parts.push(card('checkbox', both, 'One model for chat and coding', 'Changing between the two then takes no time', '', () => { both = !both; drawPicker(); }));
+  const all = (tab === 'image' ? had.images : had.models) || [], group = el('div'); group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', KINDS[tab][0]);
+  const same = (a, b) => a && b && a.toLowerCase() === b.toLowerCase();
+  if (now?.name && !all.some(m => same(m.file, now.file))) { const b = card('radio', true, now.name, 'In use now', '', () => {}); group.append(b); }
+  for (const m of all) {
+    const on = same(m.file, now?.file) && (tab === 'image' || !both || same(m.file, had.now.chat?.file) && same(m.file, had.now.coding?.file));
+    const b = card('radio', on, m.name, m.why || [on && 'In use now', m.normal && 'Normal model, not abliterated: it can refuse things', speed(m), m.file].filter(Boolean).join(' · '), gb(m.size), () => {
+      if (on) return;
+      had.loading = {name: m.name}; had.problem = ''; drawPicker(); picker({do: 'use', kinds: tab === 'image' ? ['image'] : both ? ['chat', 'coding'] : [tab], file: m.file});
+    });
+    b.disabled = !!m.why || !!load; group.append(b);
+  }
+  parts.push(group);
+  if (had.looking) parts.push(el('div', had.everywhere ? 'Looking through all drives. This can take a minute or two' : 'Looking for models on this computer', 'wait'));
+  else if (!all.length) parts.push(el('p', tab === 'image' ? 'No other picture model is here. Onyx draws with FLUX.2 klein 4B.' : 'No model was found in the usual places.'));
+  const line = el('div', undefined, 'line'), search = el('button', 'Search all drives', 'soft'), file = el('button', 'Choose a file', 'soft'), more = el('button', 'Download another', 'soft');
+  search.onclick = () => picker({do: 'everywhere'}); search.disabled = had.looking || !!load; more.onclick = () => kinds(); more.disabled = !!load;
+  file.onclick = () => { file.disabled = true; file.textContent = 'A window opened on the PC'; clearTimeout(timer); picker({do: 'choose'}); }; file.disabled = !!load;
+  line.append(search, ...(tab === 'image' ? [] : [file]), more); parts.push(line);
+  show('Models', tab === 'image' ? 'It is loaded when a picture is made.' : 'Press one. The loaded model makes room for it, and your chats stay.', ...parts);
+  $('page').querySelectorAll(':scope > *').forEach(e => { e.style.animation = 'none'; }); scrollTo(0, place);
+  foot('Done', () => { location.href = '/'; });
 }
 
 async function begin() {
@@ -314,7 +342,7 @@ function starting() {
 (async () => {
   show('Looking at this computer', '', el('div', 'One moment', 'wait')); at(0);
   try { pc = await ask({do: 'computer'}); } catch (e) { show('Set up Onyx', '', trouble(e)); return; }
-  if (pc.running || pc.again && pc.job.stage === 'none') return pc.job.stage === 'getting' ? getting() : kinds();
+  if (pc.running || pc.again && pc.job.stage === 'none') return pc.job.stage === 'getting' ? getting() : pc.running ? picker() : kinds();
   try { saved = (await (await fetch('/status')).json()).passcode === true; } catch {}
   if (pc.job.stage === 'done' && saved) finish();
   else if (pc.job.stage === 'getting' || pc.job.stage === 'done') getting();

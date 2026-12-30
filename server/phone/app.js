@@ -2334,7 +2334,7 @@ function showModel(msg) {
   if (ideasFor !== (msg.current || ideasFor)) { ideasFor = msg.current; send({op: 'ideas'}); }
   // the message box waits too; what is typed in it stays
   $('composer').classList.toggle('loading', !!msg.switching);
-  $('text').placeholder = msg.switching ? 'Loading ' + msg.available[msg.switching] + '…' : 'Ask anything';
+  $('text').placeholder = msg.switching ? 'Loading ' + msg.available[msg.switching] + '…' + (msg.percent != null ? ` ${msg.percent}%` : '') : 'Ask anything';
   $('send').disabled = !!msg.switching;
   $('send').setAttribute('aria-label', msg.switching ? 'Loading the model' : 'Send');
   sendButtons();

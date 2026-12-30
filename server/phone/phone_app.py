@@ -35,7 +35,7 @@ import vault, browser_live, asking
 import waiting
 import projects as grouping
 import many as together
-import updates, wizard
+import picking, updates, wizard
 import rights as permissions
 import work as working
 import admin, connectors, talks, lookup, pausing, preview, research, schedule, skills, speak, undo, where
@@ -800,6 +800,14 @@ async def status(request):
 
 leaving = asyncio.Event()  # somebody pressed Shut down or Restart; switch.py starts it again
 comes_back = False  # it was Restart
+only_this = False  # only this program starts anew, the model stays loaded
+
+
+def renew():
+    global only_this
+    if "ONYX_SWITCH" in os.environ:
+        only_this = True
+        leaving.set()
 
 
 async def at_work():
@@ -963,7 +971,7 @@ async def model_state():
         state = load_state()
         if state.get("lastModel") != now:
             save_state({**state, "lastModel": now})
-    return {"type": "model", "current": now, "available": models.available(), "switching": codex.switching}
+    return {"type": "model", "current": now, "available": models.available(), "switching": codex.switching, "percent": models.percent() if codex.switching else None}
 
 
 async def chats_at_work(clear=False):
@@ -1019,6 +1027,13 @@ def other_codex():
     return out.strip() not in ("", "0")
 
 
+async def tell_percent():
+    while codex.switching:
+        await asyncio.sleep(2)
+        if codex.switching and models.percent() is not None:
+            await codex.tell(await model_state())
+
+
 async def change_model(name, asked=False):
     """`asked`: somebody chose this model, so only a chat that really works, or a picture, is a reason to refuse."""
     if studio.job:
@@ -1044,6 +1059,7 @@ async def change_model(name, asked=False):
             else:
                 if await asyncio.to_thread(other_codex):
                     raise RuntimeError("Codex in a terminal window is using the model. Stop it there, then switch.")
+        in_background(tell_percent())
         await models.switch(name, force=asked)
     finally:
         codex.switching = None
@@ -1203,6 +1219,8 @@ async def handle(phone, msg):
         await phone.send_json(await model_state())
     elif op == "dirs":
         await phone.send_json({"type": "dirs", **folders(str(msg.get("path", "")))})
+    elif op == "models":
+        await picks.heard(phone, msg)
     elif op == "model" and msg.get("name") in models.available():
         codex.wanted.clear()
         await change_model(msg["name"], asked=True)
@@ -1631,7 +1649,7 @@ def ensure_relay():
 
 
 async def main():
-    global link, control, keeper, brain, safe, browser, temp, lineup, apps, skilled, points, places, shows, plans, titles, admins, study, work, rights, projects, many, bench, pauses, asks
+    global picks, link, control, keeper, brain, safe, browser, temp, lineup, apps, skilled, points, places, shows, plans, titles, admins, study, work, rights, projects, many, bench, pauses, asks
     temp = temporary.Temporary(sys.modules[__name__])
     # finds things by what is in them; library.changed() tells it about news
     search = library.finder = finder.Finder(library, studio, os.path.dirname(library.index),
@@ -1688,9 +1706,10 @@ async def main():
         in_background(titles.warm())
         search.start()
         setting = wizard.Wizard(running=True)
+        picks = picking.Picking(sys.modules[__name__], setting)
         app = web.Application(middlewares=[guard], client_max_size=25 * 1024**2)
         app.add_routes([web.get("/", page("index.html")), web.get("/app.js", page("app.js")),
-                        web.get("/style.css", page("style.css")), web.get("/pictures.js", page("pictures.js")), web.get("/mark.js", page("mark.js")), web.get("/tidy.js", page("tidy.js")), web.get("/more.js", page("more.js")), web.get("/work.js", page("work.js")), web.get("/select.js", page("select.js")), web.get("/orb.js", page("orb.js")), web.get("/tour.js", page("tour.js")), web.get("/shell.js", page("shell.js")), web.get("/gallery.js", page("gallery.js")), *setting.routes(HERE), web.get("/icon.png", page("icon.png")), web.get("/onyx-listen.wav", page("onyx-listen.wav")), web.get("/onyx-heard.wav", page("onyx-heard.wav")),
+                        web.get("/style.css", page("style.css")), web.get("/pictures.js", page("pictures.js")), web.get("/mark.js", page("mark.js")), web.get("/tidy.js", page("tidy.js")), web.get("/more.js", page("more.js")), web.get("/work.js", page("work.js")), web.get("/select.js", page("select.js")), web.get("/orb.js", page("orb.js")), web.get("/tour.js", page("tour.js")), web.get("/shell.js", page("shell.js")), web.get("/gallery.js", page("gallery.js")), *setting.routes(HERE), *picks.routes(), web.get("/icon.png", page("icon.png")), web.get("/onyx-listen.wav", page("onyx-listen.wav")), web.get("/onyx-heard.wav", page("onyx-heard.wav")),
                         web.get("/manifest.webmanifest", page("manifest.webmanifest")),
                         web.get("/status", status), web.post("/power", power), web.get("/update", update), web.post("/update", update), web.post("/login", login), web.get("/stats", stats),
                         web.get("/context", context), web.get("/summary", summary),
@@ -1720,4 +1739,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-    os._exit((76 if comes_back else 75) if leaving.is_set() else 0)  # tells switch.py that it was meant, and whether to start again
+    os._exit((77 if only_this else 76 if comes_back else 75) if leaving.is_set() else 0)  # tells switch.py that it was meant, and whether to start again

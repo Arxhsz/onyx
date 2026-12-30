@@ -90,7 +90,7 @@ def shared(upstream):
             alone = own["chat"]["match"] if own["chat"]["match"] != own["coding"]["match"] else ""
         except (OSError, ValueError, KeyError):
             alone = "Qwen3.5-9B"
-        seen.update(at=time.time(), shared=not alone or alone not in path)
+        seen.update(at=time.time(), path=path, shared=not alone or alone not in path)
     return seen["shared"]
 
 

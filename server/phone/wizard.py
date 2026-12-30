@@ -227,7 +227,33 @@ def described(path, name=None, eye=None):
 PASS = {"windows", "$recycle.bin", "system volume information", "node_modules", "winsxs", "__pycache__", ".git", "$windows.~bt", "windows.old"}
 
 
-def everywhere(seconds=100):
+def shown(path):
+    return PART.sub("", os.path.basename(path)).removesuffix(".gguf")
+
+
+def painters(extra):
+    """The picture models that are here. Onyx draws with FLUX.2 klein, which needs two more files: one that reads the words and one that makes the pixels.
+    `extra`: files that a search of all drives came by."""
+    files = {os.path.realpath(p): p for p in extra}
+    for folder in places():
+        for at, inner, held in os.walk(folder):
+            inner[:] = [i for i in inner if i.lower() not in PASS]
+            for p in (os.path.join(at, n) for n in held if n.lower().endswith((".gguf", ".safetensors"))):
+                files.setdefault(os.path.realpath(p), p)
+    names, out = {p: os.path.basename(p).lower() for p in files.values()}, []
+    for p, n in names.items():
+        if not re.search(r"flux[-_.]?2.*klein.*4b.*\.gguf$", n):
+            continue
+        near = lambda sign: min((q for q, m in names.items() if re.search(sign, m)), key=lambda q: (os.path.dirname(q) != os.path.dirname(p), q), default=None)
+        text, pixels = near(r"^qwen3-4b.*\.gguf$"), near(r"flux2[-_]?vae.*\.safetensors$")
+        lacks = [w for w, f in (("Qwen3-4B (GGUF)", text), ("flux2-vae.safetensors", pixels)) if not f]
+        with contextlib.suppress(OSError):
+            out.append({"name": shown(p), "file": p, "size": os.path.getsize(p), "normal": False, "how": "", "why": f"It also needs {' and '.join(lacks)} on this computer." if lacks else None,
+                        "files": {"--diffusion-model": p, "--llm": text, "--vae": pixels}})
+    return out
+
+
+def everywhere(seconds=100, extra=None):
     """Every model on every drive of this computer, wherever it lies. The folders near the top come first, and several are read at once."""
     found, seen, end, todo, busy, turn = [], set(), time.monotonic() + seconds, collections.deque(), [0], threading.Condition()
     for c in "CDEFGHIJKLMNOPQRSTUVWXYZ":
@@ -244,6 +270,10 @@ def everywhere(seconds=100):
                         names.add(low)
                         if low not in PASS and not e.stat(follow_symlinks=False).st_file_attributes & 0x400:
                             inner.append(e.path)
+                    elif extra is not None and re.search(r"flux[-_.]?2.*klein.*\.gguf$|^qwen3-4b.*\.gguf$|flux2[-_]?vae.*\.safetensors$", low):
+                        extra.append(e.path)
+                        if low.startswith("qwen3-4b"):
+                            found.append((e.path, None, None))
                     elif low.endswith(".gguf") and "mmproj" not in low and e.stat().st_size > 50 << 20:
                         part = PART.search(e.name)
                         if not part or part[1] == "00001":
@@ -516,8 +546,8 @@ class Wizard:
         why = f"The engine cannot run this kind of model ({m['arch']})." if archs and m["arch"] not in archs else None if runs else "Too large for the memory of this computer."
         return {**m, **(runs or {"speed": 0, "how": "no"}), "why": why}
 
-    async def mine(self, pc, everything=False):
-        archs, found = await asyncio.gather(self.archs(), asyncio.to_thread(everywhere if everything else here))
+    async def mine(self, pc, everything=False, extra=None):
+        archs, found = await asyncio.gather(self.archs(), asyncio.to_thread(*((everywhere, 100, extra) if everything else (here,))))
         return sorted((self.checked(m, pc, archs) for m in found if m["arch"] and not re.match(r"flux|sd\d|sdxl|wan|qwen_image|t5|lumina|hidream|ltx|clip|bert|.*(?:bert|embed)", m["arch"])), key=lambda m: (bool(m["why"]), m["normal"], -m["size"]))
 
     @staticmethod

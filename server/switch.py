@@ -40,7 +40,7 @@ def set_up():
 
 
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"} | {a for a in sys.argv[1:] if not a.startswith("--")} | set(config().get("hosts", []))
-OFF, AGAIN = 75, 76  # how phone_app.py ends when somebody pressed Shut down or Restart
+OFF, AGAIN, NEW = 75, 76, 77  # how phone_app.py ends when somebody pressed Shut down or Restart, or when only it has to start anew
 TIMES = os.environ.get("ONYX_SWITCH_TIMES") or os.path.join(os.path.dirname(STATE), "onyx-start-times.json")  # how long the last starts took
 MODEL_LOG = os.path.join(ROOT, "engines", "polystrata", "coding.log")
 OWN_LOG = os.path.join(ROOT, "model.log")  # of a model that the setup page put here
@@ -188,10 +188,10 @@ class Onyx:
         low, high = (85, 98) if b"ready for requests" in said else (60, 98) if b": loaded in" in said else (5, 80) if b"engine started" in said else (0, 98)
         return int(min(max(guess, low), high))
 
-    def start(self):
+    def start(self, relay=True):
         """Loads the model. True when it is ready."""
         self.problem = ""
-        if not self.relay or self.relay.poll() is not None:
+        if relay and (not self.relay or self.relay.poll() is not None):
             self.relay = subprocess.Popen([RELAY, os.path.join(ROOT, "codex_proxy.py")], cwd=ROOT, creationflags=QUIET)
         if self.healthy():
             return True
@@ -221,7 +221,7 @@ class Onyx:
                 blinded = blind(file)  # it still answers, only without seeing pictures
                 tries.insert(0, more)
         self.problem = why() if ours else "The model did not load. Try again, or look at the model window on the PC."
-        return self.earlier() and self.start()
+        return self.earlier() and self.start(relay)
 
     @staticmethod
     def settled():
@@ -396,6 +396,8 @@ def serve(start):
                 onyx.wanted.set()
             if ended in (OFF, AGAIN):
                 break
+            if ended == NEW:
+                continue
             with Listening():  # it broke: again in a moment, unless somebody does not want it any more
                 onyx.power = "starting"
                 if onyx.unwanted.wait(10):

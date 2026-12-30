@@ -1498,3 +1498,33 @@ fn the_viewer_goes_to_the_next_picture() {
     w.settle();
     assert_eq!(shown(&w), "");
 }
+
+/// Another model with one click: for both kinds at once, for one of them, and for pictures. One that does not fit cannot be pressed.
+#[test]
+fn choose_a_model() {
+    let mut w = Window::new();
+    w.chats(1);
+    w.app.open_models();
+    let model = |name: &str, why: Value| json!({"name": name, "file": format!("G:\\m\\{name}.gguf"), "size": 5.7e9, "normal": false, "how": "good", "why": why});
+    w.say(json!({"type": "models", "now": {"chat": {"name": "Alpha", "file": "G:\\m\\Alpha.gguf"}, "coding": {"name": "Alpha", "file": "g:\\m\\alpha.gguf"}},
+        "models": [model("Alpha", Value::Null), model("Beta", Value::Null), model("Huge", json!("Too large for the memory of this computer."))],
+        "images": [model("Klein", Value::Null)], "looking": false, "loading": null, "problem": "Gamma did not start, so Onyx went back to Alpha."}));
+    w.settle();
+    w.shot("p1-models");
+    for name in ["Alpha", "Huge"] {
+        let at = w.find(name).expect(name);
+        w.click_seen(at);
+    }
+    let uses = |w: &Window| w.sent_op("models").into_iter().filter(|m| m["do"] == "use").collect::<Vec<_>>();
+    assert!(uses(&w).is_empty(), "the one in use and the one that is too large do nothing");
+    let at = w.find("Beta").unwrap();
+    w.click_seen(at);
+    let sent = uses(&w);
+    assert_eq!((sent.len(), &sent[0]["kinds"], sent[0]["file"].as_str()), (1, &json!(["chat", "coding"]), Some("G:\\m\\Beta.gguf")));
+    let at = w.find_last("Images").unwrap(); // the first one is in the sidebar
+    w.click_seen(at);
+    w.settle();
+    let at = w.find("Klein").expect("the picture model");
+    w.click_seen(at);
+    assert_eq!(uses(&w).last().unwrap()["kinds"], json!(["image"]));
+}

@@ -145,38 +145,47 @@ async def main():
             await become("coding")
             await talk("coding again")
 
-        async def choose(file):
-            """As the page does it: another model that is on this computer, then a restart."""
-            async with web.post(BASE + "/setup/ask", json={"do": "start", "chosen": {k: {"here": True, "file": file} for k in ("chat", "coding")}}, headers=signed) as r:
-                assert "error" not in await r.json(), await r.text()
+        async def picker(**what):
+            async with web.post(BASE + "/models", json=what, headers=signed) as r:
+                return await r.json()
 
-            async def written():
-                async with web.post(BASE + "/setup/ask", json={"do": "state"}, headers=signed) as r:
-                    job = await r.json()
-                    assert not job.get("problem"), job
-                    return job["stage"] == "done"
-            await until("writing it down", 60, written)
-            async with web.post(BASE + "/power", json={"on": False, "restart": True, "when": "now"}, headers=signed) as r:
-                assert r.status == 200, await r.text()
-            await asyncio.sleep(3)
-            await until("the restart", 400, on)
-            async with web.post(BASE + "/setup/ask", json={"do": "computer"}, headers=signed) as r:
-                now = await r.json()
-                print("in use:", now["file"], "|", now["notice"], flush=True)
-                return now
+        async def choose(file, *kinds):
+            """As the app does it: the loaded model makes room for another one. Onyx itself goes on."""
+            begun, seen = time.time(), set()
+            said = await picker(do="use", kinds=kinds, file=file)
+            assert said["loading"], said
+
+            async def there():
+                said = await picker()
+                if said["loading"]:
+                    seen.add(said["loading"]["percent"])
+                    return None
+                return said
+            said = await until("another model", 400, there)
+            print(f"chosen for {kinds} in {time.time() - begun:.0f} s, seen {sorted(p for p in seen if p is not None)}:", {k: os.path.basename(m["file"]) for k, m in said["now"].items()}, "|", said["problem"], flush=True)
+            await asyncio.sleep(4)
+            await until("the server after it", 90, on)
+            return said
         signed = {"Origin": BASE, "Cookie": session}
-        async with web.post(BASE + "/setup/ask", json={"do": "mine"}, headers=signed) as r:
-            mine = (await r.json())["models"]
+        async def looked():
+            said = await picker()
+            return said if said["models"] and not said["looking"] else None
+        mine = (await until("the list of models", 120, looked))["models"]
         print("here:", [m["file"] for m in mine], flush=True)
         good = mine[0]["file"]
         other, broken = os.path.join(os.path.dirname(good), "other.gguf"), os.path.join(os.path.dirname(good), "broken.gguf")
         shutil.copyfile(good, other)
         with open(good, "rb") as f, open(broken, "wb") as g:
             g.write(f.read(60 << 20))  # its beginning is right, but most of it is missing
-        now = await choose(other)
-        assert now["file"] == other and not now["notice"], now
-        now = await choose(broken)
-        assert now["file"] == other and now["notice"], "it goes back to the one that works"
+        said = await choose(other, "chat", "coding")
+        assert said["now"]["chat"]["file"] == said["now"]["coding"]["file"] == other and not said["problem"], said
+        said = await choose(good, "coding")
+        assert said["now"]["chat"]["file"] == other and said["now"]["coding"]["file"] == good and not said["problem"], said
+        said = await choose(broken, "chat", "coding")
+        assert said["now"]["chat"]["file"] == other and said["now"]["coding"]["file"] == good and said["problem"], "it goes back to the ones that work"
+        async with web.ws_connect(BASE + "/ws", headers={"Origin": BASE, "Cookie": session}, max_msg_size=0) as ws:
+            await ws.send_json({"op": "visible", "on": True})
+            await talk("after all of that")
         print("Setup: all fine", flush=True)
 
 

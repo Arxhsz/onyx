@@ -77,6 +77,7 @@ impl App {
             Panel::Folders => shut = self.folder_panel(ctx),
             Panel::More(sheet) => shut = self.more_panel(ctx, sheet),
             Panel::Many(what) => shut = self.many_panel(ctx, what),
+            Panel::Models => shut = self.models_panel(ctx),
             Panel::Memory => shut = self.memory_panel(ctx),
             Panel::MemoryClear => shut = self.clear_memory(ctx),
             Panel::Pictures => shut = self.pictures_panel(ctx),
@@ -314,10 +315,8 @@ impl App {
                 }
                 heading(ui, "Models and help");
                 ui.horizontal(|ui| {
-                    if button(ui, "Choose a model", RAISED2, TEXT, None).clicked()
-                        && let Err(problem) = crate::host::show_setup(&self.net.address())
-                    {
-                        self.notice = problem;
+                    if button(ui, "Choose a model", RAISED2, TEXT, None).clicked() {
+                        self.open_models();
                     }
                     if button(ui, "Tour", RAISED2, TEXT, None).clicked() {
                         self.panel = Some(Panel::Tour(0));

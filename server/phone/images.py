@@ -21,6 +21,12 @@ SHAPES = {"square": (1024, 1024), "portrait": (832, 1216), "landscape": (1216, 8
 STEPS, KEEP = 4, 180  # seconds the chat model stays away after a picture, in case another follows
 
 
+def use(files):
+    """Another picture model, from the next picture on."""
+    global FILES, CHECKED
+    FILES, CHECKED = files, []
+
+
 def ready():
     """checked.txt is written once the finished downloads match their published hashes."""
     return all(os.path.exists(os.path.join(MODEL, f)) for f in [SD, *FILES.values(), *CHECKED])

@@ -23,6 +23,7 @@ mod net;
 mod orb;
 mod panels;
 mod paste;
+mod picking;
 mod pictures;
 mod place;
 mod reflex;

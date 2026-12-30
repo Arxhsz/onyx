@@ -24,9 +24,39 @@ def chosen():
         return {}
 
 
-CHOSEN = chosen()
-for kind, m in CHOSEN.items():
-    MODELS[kind]["launcher"] = m["launcher"]
+CHOSEN, loader = {}, None  # loader: what brings in a model right now
+
+
+def refresh():
+    """After another model was chosen."""
+    CHOSEN.clear()
+    CHOSEN.update(chosen())
+    for kind, m in CHOSEN.items():
+        MODELS[kind]["launcher"] = m["launcher"]
+
+
+refresh()
+
+
+def percent():
+    return loader.percent() if loader else None
+
+
+async def load(name):
+    """Starts a model of the setup page as switch.py does: with a second try for a full graphics card, and with the one before when it does not start."""
+    global loader
+    if ROOT not in sys.path:
+        sys.path.append(ROOT)
+    import switch
+    set_mode(name)
+    loader = switch.Onyx()
+    loader.power = "starting"
+    try:
+        if not await asyncio.to_thread(loader.start, False):
+            raise RuntimeError(loader.problem or "The model did not start.")
+    finally:
+        loader = None
+        refresh()
 
 
 def fetch(path):
@@ -149,6 +179,8 @@ async def switch(name, force=False):
     if await asyncio.to_thread(shared):
         return set_mode(name)
     await stop(force)
+    if CHOSEN:
+        return await load(name)
     start(name)
     for _ in range(120):
         await asyncio.sleep(3)

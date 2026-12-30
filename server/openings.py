@@ -17,6 +17,7 @@ HELLO = {"type": "message", "role": "user", "content": [{"type": "input_text", "
 class Openings:
     def __init__(self, upstream, path):
         self.upstream, self.path, self.lock, self.going, self.line = upstream, path, threading.Lock(), None, None
+        self.model = None
         self.both = False  # whether the other kind of chat was read ahead too
         try:
             with open(path, encoding="utf-8") as f:
@@ -51,6 +52,8 @@ class Openings:
         """Starts reading for the model that is loaded, unless it works on something."""
         modes.seen["at"] = 0  # another model may have been loaded this second
         kind = modes.kind(self.upstream)
+        if modes.seen.get("path") != self.model:  # it remembers nothing of what the one before has read
+            self.model, self.both = modes.seen.get("path"), False
         body = self.kept.get(self.key(kind, think if kind == "chat" else None))
         other = self.kept.get(self.key("coding" if kind == "chat" else "chat", think if kind != "chat" else None)) if modes.light() and not self.both and modes.shared(self.upstream) else None
         with self.lock:

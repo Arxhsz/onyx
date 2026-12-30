@@ -51,3 +51,7 @@ label { display: block; font-size: 15px; margin: 16px 0 6px; }
 #foot .go:active { transform: scale(.96); }
 #foot .go:disabled { opacity: .35; cursor: default; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
+.tabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 16px; border-radius: 99px; background: var(--raised); }
+.tabs button { flex: 1; padding: 9px 12px; border-radius: 99px; color: var(--dim); font-weight: 550; transition: background .2s, color .2s; }
+.tabs button[aria-selected="true"] { background: #2e2e32; color: var(--text); }
+.line { flex-wrap: wrap; }
