@@ -4,6 +4,8 @@ Your own AI, on your own PC, from all your devices.
 
 The model runs on your Windows PC. The apps for iPhone, iPad, Mac, Windows, Android and Linux talk only to that PC, so your chats stay with you. There is no account, and nobody else's server in between.
 
+[**Download**](../../releases) · [Install](#install-it-on-your-pc) · [Other devices](#your-other-devices) · [Privacy](#privacy-and-safety) · [Problems](#when-something-does-not-work) · [Build it](#build-it-yourself)
+
 The chats in these pictures are made up; they come from the demo in `tools/demo`.
 
 **iPhone**
@@ -39,22 +41,54 @@ The chats in these pictures are made up; they come from the demo in `tools/demo`
   <img src="docs/pictures/linux-viewer.png" height="300" alt="A picture in the Linux app">
 </p>
 
-
 ## What it does
 
-- **Chat, code and make pictures** with models that you choose. The coder works in your folders, runs commands and uses a browser, and asks you first.
-- **Several chats at once.** They take turns on one graphics card, you say which goes first, and you can pause them.
-- **The same chats everywhere**, live, with search, folders, projects, and selecting, renaming or deleting many at a time.
-- **Send right away.** A picture that is still uploading stands in the chat, and the reply starts by itself when it is there.
-- **Talk to it.** iPhone, iPad, Mac, Windows and Android turn speech into words on the device itself, if the device can. Linux lets your PC do it.
-- **Memory, skills, connectors (MCP), scheduled tasks, deep research**, and a vault that the AI can use but never read.
+**Three kinds of work**
+
+| Kind | What it is for |
+|---|---|
+| **Chat** | talks, looks things up on the web, reads files, pictures and videos |
+| **Coding** | works in a folder: writes and changes files, runs commands, uses a browser. You watch the code while it is written, and can undo what a message changed |
+| **Images** | draws pictures, and changes only the part you ask for |
+
+**Chats**
+
+- The same chats on every device, live. Start on the phone and go on at the desk.
+- Several at once: three take turns on one graphics card and the rest wait in line. You say which goes first, and hold the stop button to pause one.
+- Write while it works: a message joins what the AI is doing, or waits for the end of the reply.
+- Send right away: a picture that is still uploading stands in the chat, and the reply starts by itself when it is there.
+- Search the words inside all chats. Keep them in projects with their own files. Select many at once to rename, move, archive or delete them.
+- Edit a sent message and keep the older version, copy a chat, or open a temporary one that is never saved.
+- Pictures open inside the app: swipe to the next one, pinch to come closer, pull down to close.
+
+**More it can do**
+
+- **Voice:** dictate a message, or just talk with it. See [the table](#what-each-app-can-do) for where the words are recognised.
+- **Memory** that all chats share. You see, change and delete every note.
+- **Deep research:** first a plan that you can read, then the work, then a report with sources.
+- **Scheduled tasks** that run by themselves when the PC is free.
+- **Helpers:** the AI can give parts of a job to others and put the results together.
+- **Skills** (folders with a `SKILL.md`) and **MCP servers**, by web address or as a program on the PC.
+- **Its own browser**, which you can watch and take over from your devices.
+- **Your other computers:** it can use a Mac or another PC that runs the Onyx app, if you switch that on there.
+- **A vault** for passwords. The AI can ask for one to be filled in, but never gets to see it.
+- **Off and on** from any device, so that the PC has its memory back for games.
+
+## What you need
+
+| | At least | Better |
+|---|---|---|
+| Windows | 10 (version 2004) or 11, 64-bit | |
+| Memory | 16 GB | 32 GB or more, for larger models |
+| Graphics card | none | NVIDIA with 6 GB or more |
+| Free space | about 10 GB | 40 GB or more, for several models |
+
+Without a graphics card it works, but slowly: the first answer can take minutes. Other makes of cards are used through Vulkan, which has not been tried much.
 
 ## Install it on your PC
 
-You need Windows 10 or 11 (64-bit) and 16 GB of memory. An NVIDIA card makes it much faster; it runs without one too.
-
-1. Download **Onyx-Windows** from the newest [release](../../releases) and unpack it.
-2. Open **Install Onyx.cmd**. It says what it is going to install and asks first.
+1. Download **Onyx-Windows.zip** from the newest [release](../../releases) and unpack all of it.
+2. Open **Install Onyx.cmd**. It says what it is going to install and asks first. If they are missing, it gets Python 3.11 and Node.js through Microsoft's winget, and then about 500 MB of helper programs.
 3. The setup page opens in your browser:
    - choose **chat, coding, pictures**, or any mix
    - it reads your memory, graphics card and free space, then looks for the best uncensored models that fit. You see the name and size of each one before anything is downloaded
@@ -62,39 +96,176 @@ You need Windows 10 or 11 (64-bit) and 16 GB of memory. An NVIDIA card makes it 
    - make your **passcode**, and turn on access for your other devices if you want
 4. A short tour shows you around. You find both again in the settings, under *Models and help*.
 
-The files are not signed, so Windows may warn you. If your virus scanner objects, do not switch it off: build the app yourself from this code instead.
+The files are not signed, so Windows may warn you. If your virus scanner objects, do not switch it off: [build the app yourself](#build-it-yourself) from this code instead.
 
-### Your other devices
+**"Uncensored" models** have had their built-in refusals removed. They answer more, and that includes things that are wrong or harmful. What you do with the answers is up to you. Every model also has its own licence; you find it on its page at Hugging Face.
 
-Onyx is never open to the internet. Your devices reach the PC through [Tailscale](https://tailscale.com) (free for personal use): install it on both, sign in with the same account, and the setup page gives you the address to enter in the app.
+**Start and stop:** *Onyx server* in the start menu starts it, and the settings of any app shut it down or start it again.
+**Update:** shut Onyx down, download the new release and run *Install Onyx.cmd* again. Chats, models and settings stay.
 
-| Device | How |
+## Your other devices
+
+Onyx is never open to the internet. Your devices reach the PC through [Tailscale](https://tailscale.com), a private network between them (free for personal use):
+
+1. Install Tailscale on the PC and on the other device, and sign in with the same account on both.
+2. On the setup page, turn on access for your other devices. It shows an address such as `https://name.something.ts.net`.
+3. Enter that address and your passcode in the app.
+
+| Device | How to get the app |
 |---|---|
 | Windows | `Onyx.exe`, comes with the installer |
-| Android 10 or newer | `Onyx-Android.apk` from the release |
-| Linux | `.AppImage` or `.deb` from the release |
-| iPhone, iPad | build it with Xcode, see below |
-| Mac | build it with Xcode, see below |
-| Anything else | the address in a browser |
+| Android 10 or newer | `Onyx-Android.apk` from the [release](../../releases) |
+| Linux | `Onyx-Linux.AppImage` or `Onyx-Linux.deb` from the [release](../../releases) |
+| iPhone and iPad with iOS 26 | [build it](#build-it-yourself) with Xcode |
+| Mac with an Apple chip and macOS 26 | [build it](#build-it-yourself) with Xcode |
+| Anything else | open the address in a browser |
 
-**iPhone and iPad:** on a Mac, `cd apps/ios-native && TEAM=<your team> PHONE=<your device> ./install.sh`. With a free Apple account the app has to be installed again after 7 days.
-**Mac:** `cd apps/macos-native && ./build.sh Release && ./install.sh`.
+### What each app can do
+
+| | iPhone, iPad | Mac | Windows | Android | Linux | Browser |
+|---|---|---|---|---|---|---|
+| Made with | SwiftUI | SwiftUI | Rust | web page in an app | web page in an app | web page |
+| Speech to text | on the device | on the device | on the device | on the device, if it can | on your PC | depends on the browser |
+| Password vault | yes | yes | yes | no | no | no |
+| Alerts | yes | yes | yes | yes | yes | yes, once you allow them |
+
+iPhone and iPad also have widgets and a Live Activity that shows what the AI is doing.
+
+## Folder or Full PC
+
+You choose for each chat how far the AI may go.
+
+- **Folder** is the careful one. It changes files only in the folder of the chat and asks you before anything else.
+- **Full PC** lets it use the whole computer without asking. **It can then delete or change anything that you can.** Use it only for things you would let a stranger with your keyboard do, and keep a backup.
+
+In the settings, *Permissions* makes Full PC ask first for deleting, installing, closing programs, changing Windows' settings, or using mouse and keyboard. A command is judged by its words, so this catches what the AI plainly does and not everything a script may do. Only Folder is a wall.
+
+## Privacy and safety
+
+**What stays on your PC:** models, chats, memory, files and pictures. There is no account with Onyx, and Onyx itself sends no statistics. The agent inside is OpenAI's Codex CLI; it runs here with your own model, without an OpenAI account, and its statistics are off.
+
+**What goes out, and when**
+
+- the installer and the setup download programs and models
+- the AI searches the web (DuckDuckGo and Bing) or opens pages when a task needs it, so those sites see the search words and the address of your connection
+- an MCP server or website that you connect sees what is sent to it
+- alerts in a browser travel through the push service of that browser
+- Tailscale sees which of your devices are connected, but not what they say to each other
+
+**What protects it**
+
+- The server listens only on the PC itself. Other devices come in through Tailscale and need your passcode.
+- The vault is sealed with AES-256-GCM, and its key exists only on your devices, behind Face ID, Touch ID or Windows Hello. [docs/VAULT.md](docs/VAULT.md) says exactly what it protects against and what it does not.
+- What a website says counts as information for the AI, not as an order. No AI follows that perfectly, so keep Folder for work with pages you do not trust.
+
+**Where things are**
+
+| Place | What |
+|---|---|
+| `Onyx` in your user folder | the programs, and `onyx.json` with your choice of models |
+| `.codex` in your user folder | chats, settings and logins. If you use Codex CLI yourself, it keeps its things there too |
+| `codex-workspace` in your user folder | uploads, pictures and the folders of chats |
+| `models` in your user folder, or the folder that you chose | the models |
+
+**Remove it:** switch off administrator rights in the settings if you turned them on, shut Onyx down, delete the `Onyx` folder and the two entries in the start menu, and turn off the address with `tailscale serve reset`. The other places hold your own things, so look before you delete them.
+
+## When something does not work
+
+| What you see | What helps |
+|---|---|
+| Windows warns about the file | It is not signed. *More info* shows a way to run it, or build it yourself |
+| The first answer takes very long | Normal without a graphics card. Choose a smaller model under *Models and help* |
+| "Too large for the memory of this computer" | Pick a smaller model, or a smaller version of it (Q4 instead of Q6) |
+| "Your PC does not answer" on another device | Is the PC on and awake, and is Tailscale connected on both? |
+| Tailscale "waits for you" | Turn on HTTPS certificates and Serve in its admin page, then try again |
+| The model stands still | *Restart* in the settings, or `/restart` in a chat |
+| The installer says Onyx is running | Shut it down in the settings and run it again |
+| Forgotten what a command is called | Type `/` in the message box |
+
+Something else? Open an [issue](../../issues) and say which device, what you did and what happened. Leave out private chats, addresses and passwords.
+
+## Build it yourself
+
+Every folder builds on its own.
+
+**Windows** (Rust, on Windows)
+
+```
+cd apps/windows
+cargo build --release --locked
+```
+
+To install from the code, put `target/release/onyx.exe` as `Onyx.exe` beside `Install Onyx.cmd` and open that.
+
+**iPhone and iPad** (a Mac with Xcode 26)
+
+```
+cd apps/ios-native
+TEAM=<your team> PHONE=<your device> ./install.sh
+```
+
+`xcrun devicectl list devices` shows the number of your device, and Xcode's settings under *Accounts* show your team. With a free Apple account the app has to be installed again after 7 days.
+
+**Mac** (Apple chip, Xcode 26)
+
+```
+cd apps/macos-native
+./build.sh Release && ./install.sh
+```
+
+The first time it also fetches Codex and checks its hash.
+
+**Android** (JDK 17, the Android SDK, Gradle 8.14)
+
+```
+cd apps/android
+gradle assembleRelease
+```
+
+**Linux** (Node.js 22 or newer)
+
+```
+cd apps/linux
+npm ci && npm run build
+```
+
+### Try it without a model
+
+```
+pip install aiohttp
+python tools/demo/demo.py
+```
+
+Then open http://127.0.0.1:8787. The passcode is `demo-pass`.
 
 ## How it is put together
 
+```
+your devices  ->  Tailscale  ->  phone_app.py  ->  Codex  ->  codex_proxy.py  ->  llama.cpp
+                                 the server        the agent   the relay           the model
+```
+
 | Folder | What is in it |
 |---|---|
-| `server/` | what runs on the PC: `switch.py` turns everything on and off, `phone/` is the server and the web page, `codex_proxy.py` stands between the agent ([Codex CLI](https://github.com/openai/codex)) and the model |
+| `server/` | what runs on the PC: `switch.py` turns everything on and off, `phone/` is the server and the web page, and `codex_proxy.py` decides whose turn it is on the model |
 | `apps/windows` | Rust and egui |
 | `apps/ios-native`, `apps/macos-native` | SwiftUI; the Mac app shares most files with the iPhone |
-| `apps/android`, `apps/linux` | the web page as an app, with alerts, vibration, speech, files and an address you can change |
-| `docs/` | how the devices and the vault talk to the PC |
-| `tools/` | a demo without a model, and the tests that run on GitHub |
+| `apps/android`, `apps/linux` | the web page as an app, with alerts, files, speech and an address you can change |
+| `docs/` | how the [devices](docs/LINK.md) and the [vault](docs/VAULT.md) talk to the PC |
+| `tools/` | the demo, and the tests that run on GitHub |
 
-The models run on [llama.cpp](https://github.com/ggml-org/llama.cpp), pictures on [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp).
+**Tests:** on every push GitHub builds the Windows and Linux apps, runs the Linux app and looks for personal details. Changes to the Android app run it in an emulator, from the sign-in to the alert. The installer is tested by hand on a fresh Windows, up to the first answer of a real model.
 
-**Try it without a model:** `pip install aiohttp && python tools/demo/demo.py`, then open http://127.0.0.1:8787. The passcode is `demo-pass`.
+**Not tried yet:** Android on a real phone, and AMD or Intel graphics cards.
 
-**Before you publish changes:** `python tools/privacy_check.py` finds mail addresses, personal folders, device numbers and keys. It also runs on every push.
+## Taking part
 
-Onyx is under the [MIT licence](LICENSE): use it, change it and share it, as long as the licence text stays with it. The Geist font has its own licence, which lies beside it.
+Ideas, reports and pull requests are welcome. Run `python tools/privacy_check.py` before you push: it finds mail addresses, personal folders, device numbers and keys.
+
+## Made with
+
+[llama.cpp](https://github.com/ggml-org/llama.cpp) runs the models, [Codex CLI](https://github.com/openai/codex) is the agent, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) draws with [FLUX.2 klein](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) hears and [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) speaks. Onyx is not connected with the makers of any of these.
+
+## Licence
+
+Onyx is under the [MIT licence](LICENSE): use it, change it and share it, as long as the licence text stays with it. The Geist font has [its own licence](apps/ios-native/LiveActivity/Geist-LICENSE.txt), and so do the programs and models that the setup downloads.
