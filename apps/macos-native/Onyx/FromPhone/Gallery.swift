@@ -40,7 +40,13 @@ extension Store {
         case .chat(let media):
             guard case .here(let url) = await self.media(media, thumb: true) else { return nil }
             return await Task.detached { MediaShelf.small(url, 780) }.value
-        case .library(let item): return await libraryThumb(item)?.cgImage
+        case .library(let item):
+            let image = await libraryThumb(item)
+            #if os(iOS)
+            return image?.cgImage
+            #else
+            return image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            #endif
         }
     }
 }

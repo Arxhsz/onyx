@@ -22,9 +22,20 @@ def overrides(table, prefix=""):
             yield from ("-c", f"{prefix}{k}={toml_value(v)}")
 
 
+def known(profile):
+    """The profile without the switches for servers this PC does not have: Codex does not start when it finds one."""
+    try:
+        with open(os.path.join(HOME, ".codex", "config.toml"), "rb") as f:
+            there = tomllib.load(f).get("mcp_servers", {})
+    except OSError:
+        there = {}
+    servers = profile.get("mcp_servers", {})
+    return {**profile, "mcp_servers": {k: v for k, v in servers.items() if k in there or "command" in v or "url" in v}}
+
+
 def command(listen, *extra):
     with open(os.path.join(HOME, ".codex", "local.config.toml"), "rb") as f:
-        profile = tomllib.load(f)
+        profile = known(tomllib.load(f))
     way = os.path.join("node_modules", "@openai", "codex", "bin", "codex.js")
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "codex", way)  # the installer puts one here
     if not os.path.exists(script):
