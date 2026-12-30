@@ -73,7 +73,7 @@ class AppTest {
         val tile = named("Open picture", 10000)
         assertNotNull("pictures in the chat", tile)
         shot("android-pictures")
-        tile.click()
+        tile!!.click()
         assertNotNull("the first of three", phone.wait(Until.findObject(By.textContains("1 of 3")), 8000))
         phone.swipe(phone.displayWidth * 9 / 10, phone.displayHeight / 2, phone.displayWidth / 10, phone.displayHeight / 2, 12)
         assertNotNull("a swipe brings the next one", phone.wait(Until.findObject(By.textContains("2 of 3")), 5000))

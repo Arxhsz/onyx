@@ -30,9 +30,10 @@ The chats in these pictures are made up; they come from the demo in `tools/demo`
   <img src="docs/pictures/mac-code.png" height="300" alt="The Mac app">
 </p>
 
-**Linux**
+**Android and Linux**
 
 <p>
+  <img src="docs/pictures/android-answer.png" height="420" alt="An answer in the Android app">
   <img src="docs/pictures/linux-answer.png" height="300" alt="An answer in the Linux app">
   <img src="docs/pictures/linux-viewer.png" height="300" alt="A picture in the Linux app">
 </p>
