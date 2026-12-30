@@ -45,13 +45,30 @@ struct WidgetLogin: Codable, Equatable {
 }
 
 enum OnyxShare {
-    /// Filled in while building, for example "TEAM.app.onyx.shared".
-    private static let group = Bundle.main.object(forInfoDictionaryKey: "OnyxShareGroup") as? String
+    /// Filled in while building, for example "TEAM.app.onyx.shared". An app that was signed again later has another team: then it is
+    /// put together from the team the Keychain names. Without a shared group the app keeps its own, and only the widgets see nothing.
+    private static let group: String? = {
+        let built = (Bundle.main.object(forInfoDictionaryKey: "OnyxShareGroup") as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let built, allowed(built) { return built }
+        let probe = query("probe", in: nil)
+        SecItemAdd(probe.merging([kSecValueData as String: Data([1]), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 } as CFDictionary, nil)
+        var out: AnyObject?
+        guard SecItemCopyMatching(probe.merging([kSecReturnAttributes as String: true]) { $1 } as CFDictionary, &out) == errSecSuccess,
+              let own = (out as? [String: Any])?[kSecAttrAccessGroup as String] as? String, let team = own.split(separator: ".").first else { return nil }
+        let shared = "\(team).app.onyx.shared"
+        return allowed(shared) ? shared : nil
+    }()
 
-    private static func query(_ name: String) -> [String: Any] {
+    private static func allowed(_ group: String) -> Bool {
+        SecItemCopyMatching(query("probe", in: group) as CFDictionary, nil) != errSecMissingEntitlement
+    }
+
+    private static func query(_ name: String) -> [String: Any] { query(name, in: group) }
+
+    private static func query(_ name: String, in group: String?) -> [String: Any] {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "onyx.widgets",
                                 kSecAttrAccount as String: name, kSecUseDataProtectionKeychain as String: true]
-        if let group, !group.isEmpty { q[kSecAttrAccessGroup as String] = group }
+        if let group { q[kSecAttrAccessGroup as String] = group }
         return q
     }
 

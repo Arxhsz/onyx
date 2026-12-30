@@ -21,6 +21,8 @@ QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 QUANT = re.compile(r"(?i)(?:^|[-_./])((?:UD-)?(?:I?Q\d+(?:_[A-Z0-9]+)*|TQ\d_\d|BF16|F16|F32))(?=[-_./]|$)")
 PART = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", re.I)
 SIZE = re.compile(r"(?i)(?<![\d.a-z])(\d+(?:\.\d+)?)B(?:-A(\d+(?:\.\d+)?)B)?(?![a-z])")
+FREE = re.compile(r"(?i)abliterat|uncensor|heretic|unfiltered|decensor|derestrict|dolphin")  # does not refuse. Everything else is called a normal model
+PIECE = re.compile(r"(?i)ngram|imatrix|(?:^|[/_.-])(?:patch|draft|lora|adapter)(?=[-_./]|$)|(?:^|/)mtp-")  # files beside a model that are no model by themselves
 NOT_CHAT = re.compile(r"(?i)embed|rerank|draft|tts|whisper|\bocr\b|guard|assistant-only|mmproj")
 
 # Pictures: FLUX.2 klein in sizes that fit small and large graphics cards. Anything else can be given as a file.
@@ -171,7 +173,8 @@ def header(path):
         except (struct.error, KeyError) as e:
             raise ValueError("not a GGUF model") from e
     arch = out.get("general.architecture", "")
-    return {"arch": arch, "name": out.get("general.name") or "", "type": out.get("general.type", "model"), "context": out.get(arch + ".context_length") or 0, "experts": out.get(arch + ".expert_count") or 0}
+    return {"arch": arch, "name": out.get("general.name") or "", "type": out.get("general.type", "model"), "context": out.get(arch + ".context_length") or 0, "experts": out.get(arch + ".expert_count") or 0,
+            "width": out.get(arch + ".embedding_length") or 0, "sees": out.get("clip.vision.projection_dim") or 0}
 
 
 def places():
@@ -200,16 +203,25 @@ def whole_size(path):
     return sum(os.path.getsize(f) for f in files)  # OSError when a part is missing
 
 
+def belongs(eye, about):
+    """Whether a file for seeing pictures was made for this model. Many models can lie in one folder."""
+    with contextlib.suppress(OSError, ValueError):
+        sees = header(eye)["sees"]
+        return not sees or not about["width"] or sees == about["width"]
+    return False
+
+
 def described(path, name=None, eye=None):
     about = header(path)
-    if about["arch"] == "clip" or about["type"] not in ("model", None):
+    if not about["arch"] or about["arch"] == "clip" or about["type"] not in ("model", None):
         raise ValueError("This file is only a part of a model.")
     if not eye:
         eyes = [f for f in glob.glob(os.path.join(glob.escape(os.path.dirname(path)), "*mmproj*.gguf"))]
-        eye = min(eyes, key=os.path.getsize) if eyes else None
+        eye = min((f for f in eyes if belongs(f, about)), key=os.path.getsize, default=None)
     size, shown = whole_size(path), name or PART.sub("", os.path.basename(path)).removesuffix(".gguf")
     whole, active = measures(shown + " " + about["name"], size, arch="moe" if about["experts"] else about["arch"])
-    return {"id": path, "name": shown, "file": path, "mmproj": eye, "size": size, "arch": about["arch"], "context": about["context"], "whole": whole, "active": active, "here": True}
+    normal = not FREE.search(f"{shown} {about['name']} {os.path.basename(os.path.dirname(path))}")
+    return {"id": path, "name": shown, "normal": normal, "file": path, "mmproj": eye, "size": size, "arch": about["arch"], "context": about["context"], "whole": whole, "active": active, "here": True}
 
 
 PASS = {"windows", "$recycle.bin", "system volume information", "node_modules", "winsxs", "__pycache__", ".git", "$windows.~bt", "windows.old"}
@@ -368,7 +380,7 @@ class Wizard:
         """The sizes a model comes in: [(tag, [paths], bytes)]. And the smallest file that lets it see pictures."""
         groups, eyes = {}, []
         for path, (size, _) in files.items():
-            if not path.lower().endswith(".gguf"):
+            if not path.lower().endswith(".gguf") or PIECE.search(path):
                 continue
             if "mmproj" in path.lower():
                 eyes.append((size, path))
@@ -403,7 +415,7 @@ class Wizard:
             points = worth(name, whole, active, kept, runs, about.get("createdAt") or "", about.get("downloads") or 0, kind, bool(eye))
             if not best or points > best["points"]:
                 shown = re.sub(r"(?i)[-_](i1[-_])?gguf$", "", name)
-                best = {"id": f"{repo}:{tag}", "repo": repo, "name": shown, "tag": tag, "size": size + (files[eye][0] if eye else 0), "paths": paths, "eye": eye, "whole": whole, "active": active,
+                best = {"id": f"{repo}:{tag}", "repo": repo, "name": shown, "normal": not FREE.search(name), "tag": tag, "size": size + (files[eye][0] if eye else 0), "paths": paths, "eye": eye, "whole": whole, "active": active,
                         "context": (about.get("gguf") or {}).get("context_length") or 0, "downloads": about.get("downloads") or 0, "made": (about.get("createdAt") or "")[:10], "points": points, **runs}
         return best
 
@@ -416,7 +428,7 @@ class Wizard:
         free, rough, seen = self.free(folder or STORE), [], set()
         for m in (m for l in lists for m in l):
             arch, name = (m.get("gguf") or {}).get("architecture"), m["id"].split("/")[-1]
-            if m["id"] in seen or m.get("gated") or (m.get("downloads") or 0) < 1000 or arch and arch not in known["archs"] or NOT_CHAT.search(name):
+            if m["id"] in seen or not FREE.search(name) or m.get("gated") or (m.get("downloads") or 0) < 1000 or arch and arch not in known["archs"] or NOT_CHAT.search(name):
                 continue
             seen.add(m["id"])
             if not SIZE.search(name) and not (m.get("gguf") or {}).get("total"):
@@ -506,7 +518,7 @@ class Wizard:
 
     async def mine(self, pc, everything=False):
         archs, found = await asyncio.gather(self.archs(), asyncio.to_thread(everywhere if everything else here))
-        return sorted((self.checked(m, pc, archs) for m in found if m["arch"] and not re.match(r"flux|sd\d|sdxl|wan|qwen_image|t5|lumina|hidream|ltx|clip|bert|.*(?:bert|embed)", m["arch"])), key=lambda m: (bool(m["why"]), -m["size"]))
+        return sorted((self.checked(m, pc, archs) for m in found if m["arch"] and not re.match(r"flux|sd\d|sdxl|wan|qwen_image|t5|lumina|hidream|ltx|clip|bert|.*(?:bert|embed)", m["arch"])), key=lambda m: (bool(m["why"]), m["normal"], -m["size"]))
 
     @staticmethod
     def images(pc):
@@ -600,6 +612,11 @@ class Wizard:
         for address, to, size, proof, words in wanted:
             j["what"] = words
             await self.fetch(address, to, size, proof)
+        for kind in set(result) & {"chat", "coding"}:  # not every page names its files clearly: a part of a model is noticed here and not when Onyx starts
+            try:
+                await asyncio.to_thread(described, result[kind]["file"])
+            except ValueError:
+                raise RuntimeError(f"{result[kind]['name']} is not a whole model. Choose another one.")
         j["what"] = "Writing it down"
         await asyncio.to_thread(self.write, result, pc)
 

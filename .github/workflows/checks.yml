@@ -55,6 +55,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Onyx-Windows-App, path: app }
 
+  iphone:  # not signed: Sideloadly, AltStore or Xcode sign it with the Apple account of the person who installs it
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: apps/ios-native
+        run: |
+          python3 make_project.py
+          set -o pipefail
+          xcodebuild -project HomeAgent.xcodeproj -scheme HomeAgent -configuration Release -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E 'error:|BUILD'
+          mkdir -p ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/HomeAgent.app ipa/Payload/
+          cd ipa && zip -qry ../Onyx-iPhone.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: Onyx-iPhone, path: apps/ios-native/Onyx-iPhone.ipa }
+
   installer:  # takes half an hour, so it runs by hand (Actions, Checks, Run workflow) or when a commit says [setup]
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[setup]')
     runs-on: windows-latest

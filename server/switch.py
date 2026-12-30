@@ -80,26 +80,46 @@ def from_setup(path):
         return False
 
 
+BLIND = r"mismatch between text model|failed to load multimodal|failed to load mmproj"  # the model itself is fine
 REASONS = [(r"unknown model architecture|unsupported model", "The engine cannot run this kind of model."),
            (r"address already in use|couldn't bind|could not bind", "Another program uses port 8081, which the model needs."),
            (r"out of memory|unable to allocate|failed to allocate|bad alloc|not enough memory|paging file", "This computer does not have enough free memory for the model."),
+           (BLIND, "The file that lets the model see pictures does not belong to it."),
            (r"failed to open|no such file|cannot find the (?:file|path)", "The file of the model is not there any more."),
-           (r"corrupt|invalid magic|tensor .{1,80} data is not within|failed to read", "The file of the model is damaged.")]
+           (r"corrupt|invalid magic|tensor .{1,80} data is not within|failed to read", "The file of the model is damaged or not complete."),
+           (r"missing tensor|wrong number of tensors|wrong shape|key not found|unknown pre-tokenizer|invalid ggml type|has invalid|hyperparameters|split", "The engine cannot read this version of the model. Choose another one.")]
 
 
-def why():
-    """What the model said before it ended."""
+def said():
+    """What the model said last."""
     try:
         with open(OWN_LOG, "rb") as f:
             f.seek(max(0, os.path.getsize(OWN_LOG) - 30000))
-            said = f.read().decode("utf-8", "replace")
+            return re.sub(r"\x1b\[[\d;]*m", "", f.read().decode("utf-8", "replace"))  # without its colours
     except OSError:
-        said = ""
+        return ""
+
+
+def blind(file):
+    """The same start without the file for pictures."""
+    with open(file, encoding="utf-8") as f:
+        text = f.read()
+    with open(file, "w", encoding="utf-8") as f:
+        f.write(re.sub(r' --mmproj "[^"]*"', "", text))
+    return file
+
+
+def why():
+    """Why the model ended, in words and in its own."""
+    log = said()
     for sign, words in REASONS:
-        if re.search(sign, said, re.I):
-            return words
-    last = [l.strip() for l in said.splitlines() if re.search(r"error|failed", l, re.I)]
-    return "The model ended while it was starting." + (f" It said: {last[-1][-200:]}" if last else "")
+        if re.search(sign, log, re.I):
+            break
+    else:
+        words = "The model ended while it was starting."
+    # its first error tells the cause; the ones after it only say that it did not work
+    told = re.findall(r"error loading model: *(.+)", log) or [l for l in re.findall(r"(?m)^[\d.]+ E +(.+)", log) if not re.search(r"failed to load model|exiting due to", l)]
+    return words + (f" It said: {told[0].strip()[:200]}" if told else "")
 
 
 class Onyx:
@@ -165,7 +185,10 @@ class Onyx:
         file = launcher()
         ours = from_setup(file)
         # a graphics card that is full or has an old driver ends the model at once: with less room for the chat, or on the processor alone, it still answers
-        for more in ("", "-c 32768", "-c 32768 -ngl 0 --no-mmproj-offload") if ours else ("",):
+        blinded = None
+        tries = ["", "-c 32768", "-c 32768 -ngl 0 --no-mmproj-offload"] if ours else [""]
+        while tries:
+            more = tries.pop(0)
             window = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)
             model = subprocess.Popen(["cmd.exe", "/c", file], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=window, env={**os.environ, "ONYX_TRY": more})
             end = time.monotonic() + (2400 if ours else 900)
@@ -175,6 +198,9 @@ class Onyx:
                 if self.healthy():
                     self.took(time.monotonic() - began)
                     return True
+            if ours and not blinded and re.search(BLIND, said()):
+                blinded = blind(file)  # it still answers, only without seeing pictures
+                tries.insert(0, more)
         self.problem = why() if ours else "The model did not load. Try again, or look at the model window on the PC."
         return False
 

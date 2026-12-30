@@ -117,6 +117,7 @@ struct HomeAgentApp: App {
 struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(\.theme) private var theme
+    @State private var connecting = false
 
     var body: some View {
         ZStack {
@@ -133,7 +134,12 @@ struct RootView: View {
                 .multilineTextAlignment(.center)
                 .padding(40)
                 .transition(.opacity)
-            case .signIn(let setup): SignInView(setup: setup).transition(.opacity)
+                .safeAreaInset(edge: .bottom) {
+                    if store.unreachable { Button("Another computer") { connecting = true }.buttonStyle(.plain).foregroundStyle(.secondary).frame(height: 50) }
+                }
+                .sheet(isPresented: $connecting) { ConnectView { connecting = false }.presentationBackground(.black).environment(store).environment(\.theme, theme) }
+            case .signIn(let setup):
+                if Store.address.isEmpty { ConnectView().transition(.opacity) } else { SignInView(setup: setup).transition(.opacity) }
             case .ready: MainView().transition(.opacity)
             }
         }

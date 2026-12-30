@@ -48,7 +48,7 @@ function kinds() {
     if (!lists.here) mine();
     const now = lists.here, all = now.models, line = el('div', undefined, 'line'), note = el('p', now.problem, 'warn'); note.hidden = !now.problem;
     const take = m => {
-      const b = card('button', false, m.name, m.why || [speed(m), m.file].filter(Boolean).join(' · '), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await begin(); b.disabled = false; });
+      const b = card('button', false, m.name, m.why || [m.normal && 'Normal model, not abliterated: it can refuse things', speed(m), m.file].filter(Boolean).join(' · '), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await begin(); b.disabled = false; });
       b.removeAttribute('aria-checked'); b.disabled = !!m.why; return b;
     };
     const search = el('button', 'Search all drives', 'soft'), file = el('button', 'Choose a file', 'soft');
@@ -79,7 +79,7 @@ const speed = m => ({fast: 'Fast here', good: 'Good speed here', slow: 'Slow her
 const order = () => Object.keys(KINDS).filter(k => wanted.has(k));
 
 function row(kind, m, best) {
-  const parts = [best ? 'Recommended' : '', m.here ? 'Already on this computer' : m.tag, speed(m) + (m.speed ? `, about ${m.speed} words a second` : ''), m.eye || m.mmproj ? 'Sees pictures' : ''].filter(Boolean);
+  const parts = [best ? 'Recommended' : '', m.normal ? 'Normal model, not abliterated: it can refuse things' : '', m.here ? 'Already on this computer' : m.tag, speed(m) + (m.speed ? `, about ${m.speed} words a second` : ''), m.eye || m.mmproj ? 'Sees pictures' : ''].filter(Boolean);
   const b = card('radio', chosen[kind]?.id === m.id, m.name, m.why || parts.join(' · '), gb(m.size), () => { chosen[kind] = m; models(); });
   b.disabled = !!m.why;
   return b;
