@@ -34,6 +34,7 @@ The chats in these pictures are made up; they come from the demo in `tools/demo`
 
 <p>
   <img src="docs/pictures/android-answer.png" height="420" alt="An answer in the Android app">
+  <img src="docs/pictures/android-viewer.png" height="420" alt="A picture in the Android app">
   <img src="docs/pictures/linux-answer.png" height="300" alt="An answer in the Linux app">
   <img src="docs/pictures/linux-viewer.png" height="300" alt="A picture in the Linux app">
 </p>
