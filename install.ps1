@@ -97,14 +97,15 @@ try {
 
     Say 'Copying Onyx'
     Note now files
-    $busy = Get-CimInstance Win32_Process | Where-Object { $line = "$($_.CommandLine)"; 'switch.py', 'phone\phone_app.py', 'phone\setup_app.py' | Where-Object { $line.IndexOf("$To\$_", [StringComparison]::OrdinalIgnoreCase) -ge 0 } }
+    $busy = Get-CimInstance Win32_Process | Where-Object { $line = "$($_.CommandLine)"; 'switch.py', 'codex_proxy.py', 'phone\phone_app.py', 'phone\setup_app.py', 'model-chat.cmd', 'model-coding.cmd', 'engines\' | Where-Object { $line.IndexOf("$To\$_", [StringComparison]::OrdinalIgnoreCase) -ge 0 } }
     if ($busy) {  # what only waits, or can go on later, is ended here; open chats are not cut off
+        $free = 'off', 'setup', 'starting'
         $state = try { (Invoke-RestMethod 'http://127.0.0.1:8787/status' -TimeoutSec 5).power } catch { 'off' }
-        for ($n = 0; $Wait -and $n -lt 1800 -and $state -notin 'off', 'setup'; $n++) {  # an update from the app, which has asked Onyx to end when its chats are done
+        for ($n = 0; $Wait -and $n -lt 1800 -and $state -notin $free; $n++) {  # an update from the app, which has asked Onyx to end when its chats are done
             Start-Sleep 1
             $state = try { (Invoke-RestMethod 'http://127.0.0.1:8787/status' -TimeoutSec 5).power } catch { $state }
         }
-        if ($state -notin 'off', 'setup') { throw 'Onyx is running. Shut it down in its settings, then try again.' }
+        if ($state -notin $free) { throw 'Onyx is running. Shut it down in its settings, then try again.' }
         $busy | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }
     New-Item -ItemType Directory -Force $To | Out-Null
