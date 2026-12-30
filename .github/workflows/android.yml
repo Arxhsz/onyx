@@ -1,0 +1,43 @@
+name: Android
+on:
+  push: { branches: [main], paths: [apps/android/**, tools/android_test.sh, tools/demo/**, .github/workflows/android.yml] }
+  workflow_dispatch:
+permissions: { contents: read }
+
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - working-directory: apps/android
+        run: gradle --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest lintRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: Onyx-Android, path: apps/android/app/build/outputs/apk/release/*.apk }
+      - run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift  # room for the emulator
+          df -h /
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install aiohttp && (ONYX_DEMO_WAIT=5 python3 tools/demo/demo.py > demo.log 2>&1 &)
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          cores: 2
+          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -feature -Vulkan
+          target: default  # without Google's apps it is much quicker
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4096M
+          disable-animations: true
+          script: bash tools/android_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-pictures, path: android-shots, if-no-files-found: ignore }
