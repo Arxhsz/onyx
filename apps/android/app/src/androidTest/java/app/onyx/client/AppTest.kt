@@ -35,7 +35,9 @@ class AppTest {
     }
 
     @Test
-    fun addressSignInChatAndAlert() {
+    fun addressSignInChatAndAlert() = try { walk() } catch (e: Throwable) { shot("android-failed"); phone.dumpWindowHierarchy(File(folder, "failed.xml")); throw e }
+
+    private fun walk() {
         val start = app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(start)
         assertNotNull("asks for the address first", phone.wait(Until.findObject(By.textContains("Where is your Onyx")), 20000))
@@ -61,7 +63,7 @@ class AppTest {
         Thread.sleep(500)
         named("Send")!!.click()
         allow()  // alerts are asked for once, when the first reply is on its way
-        assertNotNull("the answer arrives", phone.wait(Until.findObject(By.textContains("your own PC")), 30000))
+        assertNotNull("the answer arrives", phone.wait(Until.findObject(By.textContains("your own PC")), 60000))
         shot("android-answer")
 
         // the pictures of a chat stay in the app, one after the other

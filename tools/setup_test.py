@@ -105,4 +105,4 @@ except BaseException:
     tell_logs()
     raise
 finally:
-    subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*" + ROOT.replace("'", "''") + "*' -and $_.ProcessId -ne " + str(os.getpid()) + " } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"])
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*" + ROOT.replace("'", "''") + "*' -and $_.ProcessId -notin " + f"{os.getpid()},{os.getppid()},$PID" + " } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"])
