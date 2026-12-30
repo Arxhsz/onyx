@@ -203,9 +203,9 @@ function drawPicker() {
     b.disabled = !!m.why || !!load; group.append(b);
   }
   parts.push(group);
-  if (had.looking) parts.push(el('div', had.everywhere ? 'Looking through all drives. This can take a minute or two' : 'Looking for models on this computer', 'wait'));
+  if (had.looking) parts.push(el('div', had.everywhere ? 'Looking on all drives too. This can take a minute or two' : 'Looking for models on this computer', 'wait'));
   else if (!all.length) parts.push(el('p', tab === 'image' ? 'No other picture model is here. Onyx draws with FLUX.2 klein 4B.' : 'No model was found in the usual places.'));
-  const line = el('div', undefined, 'line'), search = el('button', 'Search all drives', 'soft'), file = el('button', 'Choose a file', 'soft'), more = el('button', 'Download another', 'soft');
+  const line = el('div', undefined, 'line'), search = el('button', 'Search again', 'soft'), file = el('button', 'Choose a file', 'soft'), more = el('button', 'Download another', 'soft');
   search.onclick = () => picker({do: 'everywhere'}); search.disabled = had.looking || !!load; more.onclick = () => kinds(); more.disabled = !!load;
   file.onclick = () => { file.disabled = true; file.textContent = 'A window opened on the PC'; clearTimeout(timer); picker({do: 'choose'}); }; file.disabled = !!load;
   line.append(search, ...(tab === 'image' ? [] : [file]), more); parts.push(line);

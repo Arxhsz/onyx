@@ -178,7 +178,7 @@ In the settings, *Permissions* makes Full PC ask first for deleting, installing,
 |---|---|
 | Windows warns about the file | It is not signed. *More info* shows a way to run it, or build it yourself |
 | The first answer takes very long | The model reads its tools and rules first, and the chat shows how far it is. After that it is quick. If it stays slow, press *Choose a model* in the menu and take a smaller one |
-| You want another model that is on the PC already | *Choose a model* in the menu, then press it. *Search all drives* and *Choose a file* find the others. If it does not start, Onyx goes back to the one before |
+| You want another model that is on the PC already | *Choose a model* in the menu: one list each for chat, coding and images. Press it, and the loaded one makes room for it. Every drive is searched by itself, and *Choose a file* points at one that was not found. If it does not start, Onyx goes back to the one before |
 | The Windows app is new, but Onyx still behaves as before | `Onyx-Windows-App.zip` is only the window. Onyx itself is in `Onyx-Windows.zip` |
 | "Too large for the memory of this computer" | Pick a smaller model, or a smaller version of it (Q4 instead of Q6) |
 | "Your PC does not answer" on another device | Is the PC on and awake, and is Tailscale connected on both? |

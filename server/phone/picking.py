@@ -23,19 +23,28 @@ class Picking:
         return {"type": "models", "now": self.now(), "models": self.found, "images": self.pictures, "looking": bool(self.looking and not self.looking.done()), "everywhere": self.everywhere,
                 "loading": loading, "problem": self.problem or (wizard.load().get("notice") or "")}
 
-    def look(self, everywhere=False):
+    def look(self):
+        """First where models usually lie, which takes seconds, then on every drive. Whatever is known already can be chosen meanwhile."""
         if self.looking and not self.looking.done():
             return
-        self.everywhere = everywhere
+        few = ("name", "file", "size", "normal", "how", "why")
 
         async def work():
             if not self.setting.pc:
                 self.setting.pc = await asyncio.to_thread(wizard.computer)
-            extra = []
-            found = await self.setting.mine(self.setting.pc, everywhere, extra)
-            self.found = [{k: m[k] for k in ("name", "file", "size", "normal", "how", "why")} for m in found]
-            await self.tell()
-            self.pictures = await asyncio.to_thread(wizard.painters, extra)
+            used = [m["file"] for m in self.now().values() if m["file"]]
+            if self.found is None:
+                self.found = [{k: m[k] for k in few} for m in self.setting.usable(await asyncio.to_thread(wizard.beside, used), self.setting.pc)]
+                await self.tell()
+            for self.everywhere in (False, True):
+                extra = []
+                found = [{k: m[k] for k in few} for m in await self.setting.mine(self.setting.pc, self.everywhere, extra)]
+                have = {os.path.normcase(m["file"]) for m in found}
+                rest = [m for m in self.found or [] if os.path.normcase(m["file"]) not in have and os.path.isfile(m["file"])]
+                self.found = sorted(found + rest, key=lambda m: (bool(m["why"]), m["normal"], -m["size"]))
+                await self.tell()
+                self.pictures = await asyncio.to_thread(wizard.painters, extra)
+                await self.tell()
         self.looking = asyncio.create_task(self.told(work()))
 
     async def told(self, work):
@@ -113,7 +122,7 @@ class Picking:
             got = (await self.setting.answer({"do": "choose"}))["models"]
             self.found = [{k: m[k] for k in ("name", "file", "size", "normal", "how", "why")} for m in got] + [m for m in self.found or [] if m["file"] not in [g["file"] for g in got]]
         elif do == "everywhere" or self.found is None:
-            self.look(do == "everywhere")
+            self.look()
         return self.state()
 
     async def heard(self, phone, msg):

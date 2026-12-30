@@ -317,6 +317,21 @@ w = tkinter.Tk(); w.withdraw(); w.attributes("-topmost", True)
 print(d.askopenfilename(parent=w, title="Choose a model", filetypes=[("Models", "*.gguf"), ("All files", "*.*")]))"""
 
 
+def beside(files):
+    """The models that lie next to these, in the same folder or in one beside it. That takes no time."""
+    folders = {os.path.dirname(f) for f in files} | {STORE, os.path.join(STORE, "x")}
+    out, seen = [], set()
+    for path in [p for f in folders for form in ("*.gguf", os.path.join("..", "*", "*.gguf")) for p in glob.iglob(os.path.join(glob.escape(f), form))]:
+        path = os.path.normpath(path)
+        part = PART.search(path)
+        if part and part[1] != "00001" or path in seen or "mmproj" in os.path.basename(path).lower():
+            continue
+        seen.add(path)
+        with contextlib.suppress(OSError, ValueError):
+            out.append(described(path))
+    return out
+
+
 def here(more=None):
     """All models that are on this computer already."""
     out, seen = [], set()
@@ -548,6 +563,9 @@ class Wizard:
 
     async def mine(self, pc, everything=False, extra=None):
         archs, found = await asyncio.gather(self.archs(), asyncio.to_thread(*((everywhere, 100, extra) if everything else (here,))))
+        return self.usable(found, pc, archs)
+
+    def usable(self, found, pc, archs=None):
         return sorted((self.checked(m, pc, archs) for m in found if m["arch"] and not re.match(r"flux|sd\d|sdxl|wan|qwen_image|t5|lumina|hidream|ltx|clip|bert|.*(?:bert|embed)", m["arch"])), key=lambda m: (bool(m["why"]), m["normal"], -m["size"]))
 
     @staticmethod

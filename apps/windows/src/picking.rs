@@ -113,7 +113,7 @@ impl App {
                 }
                 if p.said["looking"] == true || p.said.is_null() {
                     ui.add_space(12.);
-                    ui.label(RichText::new(if p.said["everywhere"] == true { "Looking through all drives. This can take a minute or two." } else { "Looking for models on your PC…" }).size(13.).color(DIM));
+                    ui.label(RichText::new(if p.said["everywhere"] == true { "Looking on all drives too. This can take a minute or two." } else { "Looking for models on your PC…" }).size(13.).color(DIM));
                 } else if all.is_empty() {
                     ui.add_space(12.);
                     ui.label(RichText::new(if image { "No other picture model is here. Onyx draws with FLUX.2 klein 4B." } else { "No model was found in the usual places." }).size(13.).color(DIM));
@@ -121,7 +121,7 @@ impl App {
             });
             ui.horizontal(|ui| {
                 let free = loading.is_none();
-                if button(ui, "Search all drives", RAISED2, TEXT, None).clicked() && free {
+                if button(ui, "Search again", RAISED2, TEXT, None).clicked() && free {
                     out = Some(json!({"op": "models", "do": "everywhere"}));
                 }
                 if !image && button(ui, "Choose a file", RAISED2, TEXT, None).clicked() && free {
