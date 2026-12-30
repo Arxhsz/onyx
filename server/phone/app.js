@@ -1404,6 +1404,28 @@ async function shutdownSheet(restart = false) {
     pick((busy.length ? 'Stop them and ' : '') + (restart ? busy.length ? 'restart' : 'Restart' : busy.length ? 'shut down' : 'Shut down'), () => shut('now'))]);
 }
 
+/** A newer Onyx: offered once for every version, and always when somebody asks in the settings. */
+async function updateSheet(asked) {
+  const now = await fetch('/update' + (asked ? '?now' : '')).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!now?.new || !asked && localStorage.later === now.new) {
+    if (asked) $('state').textContent = !now ? 'The PC does not answer.' : now.here ? `Onyx ${now.here} is the newest version.` : 'This Onyx is updated by hand.';
+    return;
+  }
+  const words = el('p', `You have ${now.here}. The PC installs it when the open chats are done, and nothing of yours is lost.`, 'note');
+  const start = pick('Update', async () => {
+    start.disabled = true;
+    await fetch('/update', {method: 'POST'}).catch(() => {});
+    const look = async () => {
+      const s = await fetch('/update').then(r => r.json()).catch(() => ({share: 1}));
+      words.textContent = s.problem || (s.share < 1 ? `Downloading… ${Math.round((s.share || 0) * 100)}%` : 'Installing. A window on the PC shows how far it is.');
+      start.disabled = !s.problem;
+      if (!s.problem && !(s.share >= 1)) setTimeout(look, 1000);
+    };
+    setTimeout(look, 600);
+  });
+  sheet(`Onyx ${now.new} is here`, [words, start, pick('Later', () => { localStorage.later = now.new; closeSheet(); })]);
+}
+
 function defaultSheet() {
   sheet('Default model', [
     ...[['last', 'Last used'], ['chat', models.chat || 'Chat'], ['coding', models.coding || 'Coding']].map(([name, label]) =>
@@ -1583,7 +1605,7 @@ async function start() {
   $('app').hidden = !status.loggedIn;
   $('code').hidden = !status.needsSetup;
   $('passcode').placeholder = status.needsSetup ? 'Choose a passcode (8+ characters)' : 'Passcode';
-  if (status.loggedIn) connect();
+  if (status.loggedIn) { connect(); setTimeout(updateSheet, 6000); }
 }
 
 $('login').onsubmit = async e => {

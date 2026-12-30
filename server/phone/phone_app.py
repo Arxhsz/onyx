@@ -35,7 +35,7 @@ import vault, browser_live, asking
 import waiting
 import projects as grouping
 import many as together
-import wizard
+import updates, wizard
 import rights as permissions
 import work as working
 import admin, connectors, talks, lookup, pausing, preview, research, schedule, skills, speak, undo, where
@@ -832,6 +832,22 @@ async def power(request):
         leaving.set()
     in_background(leave())
     return web.json_response({"power": "waiting" if busy and when == "done" else "closing", "restart": comes_back})
+
+
+async def update(request):
+    """GET: whether there is a newer Onyx. POST: installs it, and lets this one end when its chats are done."""
+    if not logged_in(request):
+        raise web.HTTPUnauthorized()
+
+    def ready():
+        async def leave():
+            while await at_work():
+                await asyncio.sleep(3)
+            leaving.set()
+        in_background(leave())
+    if request.method == "POST":
+        in_background(updates.install(ready))
+    return web.json_response(await updates.look("now" in request.query))
 
 
 async def login(request):
@@ -1676,7 +1692,7 @@ async def main():
         app.add_routes([web.get("/", page("index.html")), web.get("/app.js", page("app.js")),
                         web.get("/style.css", page("style.css")), web.get("/pictures.js", page("pictures.js")), web.get("/mark.js", page("mark.js")), web.get("/tidy.js", page("tidy.js")), web.get("/more.js", page("more.js")), web.get("/work.js", page("work.js")), web.get("/select.js", page("select.js")), web.get("/orb.js", page("orb.js")), web.get("/tour.js", page("tour.js")), web.get("/shell.js", page("shell.js")), web.get("/gallery.js", page("gallery.js")), *setting.routes(HERE), web.get("/icon.png", page("icon.png")), web.get("/onyx-listen.wav", page("onyx-listen.wav")), web.get("/onyx-heard.wav", page("onyx-heard.wav")),
                         web.get("/manifest.webmanifest", page("manifest.webmanifest")),
-                        web.get("/status", status), web.post("/power", power), web.post("/login", login), web.get("/stats", stats),
+                        web.get("/status", status), web.post("/power", power), web.get("/update", update), web.post("/update", update), web.post("/login", login), web.get("/stats", stats),
                         web.get("/context", context), web.get("/summary", summary),
                         web.get("/sw.js", page("sw.js")), web.get("/push/key", push_key),
                         web.post("/push/subscribe", push_subscribe),

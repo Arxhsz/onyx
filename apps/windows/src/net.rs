@@ -41,11 +41,6 @@ fn by_hand() -> Option<std::path::PathBuf> {
     folder.join("switch.cmd").is_file().then_some(folder)
 }
 
-/// Whether the installer put the server on this computer.
-pub fn is_installed() -> bool {
-    by_hand().is_none() && installed().is_some()
-}
-
 pub fn public() -> bool {
     HOME.is_empty()
 }
@@ -63,14 +58,7 @@ fn start_here() -> bool {
     start_installed()
 }
 
-/// The app that the installer has just put in place.
-pub fn open_app() {
-    if let Some(folder) = installed() {
-        let _ = std::process::Command::new(folder.join("app\\Onyx.exe")).current_dir(folder.join("app")).spawn();
-    }
-}
-
-pub fn start_installed() -> bool {
+fn start_installed() -> bool {
     installed().is_some_and(|folder| std::process::Command::new(folder.join(PYTHON)).arg(folder.join("switch.py")).arg("--start").current_dir(folder).spawn().is_ok())
 }
 
@@ -323,10 +311,6 @@ impl Net {
                     net.emit(Event::Updating(Ok(share.min(0.99))));
                 }
             });
-            if done.is_ok() && crate::net::is_installed() {
-                // the installer waits until the open chats are done
-                let _ = net.post("power", "application/json", br#"{"on":false,"when":"done","restart":false}"#);
-            }
             Event::Updating(done.map(|()| 1.))
         });
     }

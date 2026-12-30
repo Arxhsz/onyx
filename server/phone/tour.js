@@ -38,6 +38,7 @@ function tour() {
   const foot = document.querySelector('#drawer .foot');
   const add = (words, action) => { const b = el('button', words); b.type = 'button'; b.onclick = () => { $('drawer').hidden = true; action(); }; foot.append(b); };
   add('Models and setup', () => { location.href = '/setup'; });
+  add('Look for updates', () => { closeSheet(); updateSheet(true); });
   add('Tour', tour);
   if (new URLSearchParams(location.search).has('tour')) { history.replaceState(null, '', '/'); if (!localStorage.toured) tour(); }
 }

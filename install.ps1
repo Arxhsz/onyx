@@ -1,6 +1,6 @@
 # Puts Onyx on this Windows PC and opens the setup page, where you choose your models and make your passcode.
 # Run it again at any time, to update or when it was closed too early: what is finished is skipped, and your chats, models and settings stay.
-# "Install Onyx.exe" shows a window and runs this file; "Install Onyx.cmd" runs it as text.
+# "Install Onyx.cmd" opens a window (window.ps1) that runs this file.
 param([string]$To, [switch]$Yes, [switch]$NoStart, [switch]$Look, [switch]$Wait, [string]$Progress)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -77,11 +77,9 @@ try {
     # From here on a closed window loses nothing: the entry in the start menu goes on with the installation, until it starts Onyx itself.
     $shell = New-Object -ComObject WScript.Shell
     $menu = [Environment]::GetFolderPath('Programs')
-    $window = Join-Path $PSScriptRoot 'Install Onyx.exe'
     if (-not (Test-Path "$menu\Onyx server.lnk")) {
         $link = $shell.CreateShortcut("$menu\Onyx server.lnk")
-        if (Test-Path $window) { $link.TargetPath = $window }
-        else { $link.TargetPath = 'powershell.exe'; $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Yes -To `"$To`"" }
+        $link.TargetPath = "$PSScriptRoot\Install Onyx.cmd"
         $link.WorkingDirectory = $PSScriptRoot; $link.Description = 'Goes on with the installation of Onyx'; $link.Save()
     }
     Write-Host 'If this window gets closed, open "Onyx server" in the start menu. It goes on from there.'
@@ -115,13 +113,6 @@ try {
     robocopy $from $To /E /NFL /NDL /NJH /NJS /NP | Out-Null   # adds and replaces, never removes
     if ($LASTEXITCODE -ge 8) { throw "Copying to $To did not work." }
     $global:LASTEXITCODE = 0
-    $app = $window, (Join-Path $PSScriptRoot 'Onyx.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($app) {
-        New-Item -ItemType Directory -Force "$To\app" | Out-Null
-        Remove-Item "$To\app\*.old" -Force -ErrorAction SilentlyContinue
-        if (Test-Path "$To\app\Onyx.exe") { Move-Item "$To\app\Onyx.exe" "$To\app\Onyx $(Get-Date -Format yyyyMMddHHmmss).old" }  # works while it is open, too
-        Copy-Item $app "$To\app\Onyx.exe"
-    }
     Note done files
 
     Say 'Setting up the helper programs (a few minutes)'
@@ -137,10 +128,10 @@ try {
     [IO.File]::WriteAllText("$HOME\.codex\onyx-root.txt", $To)   # the Windows app finds the server here
     $link = $shell.CreateShortcut("$menu\Onyx server.lnk")
     $link.TargetPath = "$venv\Scripts\pythonw.exe"; $link.Arguments = "`"$To\switch.py`" --start"; $link.WorkingDirectory = $To; $link.Description = 'Starts Onyx on this PC'; $link.Save()
-    if ($app) {
-        $link = $shell.CreateShortcut("$menu\Onyx.lnk")
-        $link.TargetPath = "$To\app\Onyx.exe"; $link.WorkingDirectory = "$To\app"; $link.Save()
-    }
+    # Onyx in a window of its own, drawn by Edge, which is a part of Windows
+    $link = $shell.CreateShortcut("$menu\Onyx.lnk")
+    $link.TargetPath = "$venv\Scripts\pythonw.exe"; $link.Arguments = "`"$To\switch.py`" --start --open"; $link.WorkingDirectory = $To
+    $link.IconLocation = "$To\onyx.ico"; $link.Description = 'Opens Onyx'; $link.Save()
 
     if (-not $NoStart) {
         # without a window of its own: switch.py starts Onyx, or goes on with the setup when that is not finished yet

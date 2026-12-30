@@ -46,11 +46,26 @@ function kinds() {
     card('checkbox', wanted.has(kind), name, about, pc?.now?.[kind] || (kind === 'image' ? pc?.pictures : pc?.running) ? 'Set up' : '', () => { wanted.has(kind) ? wanted.delete(kind) : wanted.add(kind); kinds(); })));
   if (!pc.running) {  // models from an earlier setup, or of another program: chosen with one click, without a download
     if (!lists.here) mine();
-    const ready = lists.here.models.filter(m => !m.why).slice(0, 4);
-    if (ready.length) $('page').append(el('h2', 'Already on this computer'), el('p', 'Take one of these for chat and coding, and skip the download.'), ...ready.map(m => {
-      const b = card('button', false, m.name, speed(m), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await begin(); b.disabled = false; });
-      b.removeAttribute('aria-checked'); return b;
-    }));
+    const now = lists.here, all = now.models, line = el('div', undefined, 'line'), note = el('p', now.problem, 'warn'); note.hidden = !now.problem;
+    const take = m => {
+      const b = card('button', false, m.name, m.why || [speed(m), m.file].filter(Boolean).join(' · '), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await begin(); b.disabled = false; });
+      b.removeAttribute('aria-checked'); b.disabled = !!m.why; return b;
+    };
+    const search = el('button', 'Search all drives', 'soft'), file = el('button', 'Choose a file', 'soft');
+    search.onclick = () => mine(true);
+    file.onclick = async () => {
+      file.disabled = true; note.hidden = false; note.className = 'wait'; note.textContent = 'Choose the model in the window that opens';
+      try {
+        const got = (await ask({do: 'choose'})).models;
+        if (got.length) { now.models = [...got, ...all.filter(m => !got.some(g => g.id === m.id))]; now.problem = ''; kinds(); return; }
+        note.hidden = true;
+      } catch (e) { note.className = 'warn'; note.textContent = e.message; }
+      file.disabled = false;
+    };
+    search.disabled = now.busy; line.append(search, file);
+    const words = now.busy ? el('div', now.everywhere ? 'Looking through all drives. This can take a minute or two' : 'Looking for models that are here already', 'wait')
+      : el('p', all.length ? 'Take one of these for chat and coding, and skip the download.' : now.everywhere ? 'No model was found on your drives.' : 'None in the usual places. They can lie somewhere else:');
+    $('page').append(el('h2', 'Models on this computer'), words, ...all.slice(0, now.everywhere ? 30 : 6).map(take), line, note);
   }
   if (pc?.back) {
     const b = el('button', 'Go back to the models from before', 'link');
@@ -81,11 +96,13 @@ async function find(kind) {
   if (step === 1) models();
 }
 
-async function mine() {
-  lists.here = {models: [], busy: true};
-  try { lists.here.models = (await ask({do: 'mine'})).models; } catch (e) { lists.here.problem = e.message; }
+async function mine(everywhere) {
+  const before = lists.here?.models || [];
+  lists.here = {models: before, busy: true, everywhere};
+  if (everywhere) kinds();
+  try { lists.here.models = (await ask({do: 'mine', everywhere})).models; } catch (e) { lists.here.problem = e.message; }
   lists.here.busy = false;
-  if (step === 1) models(); else if (step === 0 && lists.here.models.some(m => !m.why)) kinds();
+  if (step === 1) models(); else if (step === 0) kinds();
 }
 
 function models() {

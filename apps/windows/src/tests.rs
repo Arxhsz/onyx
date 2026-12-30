@@ -882,7 +882,7 @@ fn a_chat_is_never_an_empty_page() {
 }
 
 /// Draws what the window would show, without a window.
-pub mod paint {
+mod paint {
     use eframe::egui::{self, Color32, epaint::{ImageData, Primitive, Vertex}};
     use std::collections::HashMap;
 

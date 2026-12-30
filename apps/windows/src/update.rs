@@ -6,7 +6,7 @@ use std::{io::{Read, Write}, os::windows::process::CommandExt, path::{Path, Path
 
 pub const HERE: &str = env!("CARGO_PKG_VERSION");
 const PAGE: &str = "https://api.github.com/repositories/1517484369/releases/latest";
-const FILE: &str = "Onyx-Windows.zip";
+const FILE: &str = "Onyx-Windows-App.zip"; // the server on the PC looks after itself: updates.py
 const QUIET: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,7 +80,7 @@ fn fetch(release: &Release, to: &Path, tell: impl Fn(f32)) -> Result<(), String>
     Ok(())
 }
 
-/// Downloads, checks and unpacks a release, then starts what puts it in place. This app is replaced a moment later.
+/// Downloads, checks and unpacks a release, puts it in place of this app and starts it. The new one closes this one.
 pub fn install(release: &Release, tell: impl Fn(f32)) -> Result<(), String> {
     let folder = std::env::temp_dir().join(format!("onyx-{}", release.version));
     let _ = std::fs::remove_dir_all(&folder);
@@ -91,14 +91,10 @@ pub fn install(release: &Release, tell: impl Fn(f32)) -> Result<(), String> {
     let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\tar.exe");
     let open = Command::new(tar).arg("-xf").arg(&zip).arg("-C").arg(&folder).creation_flags(QUIET).status().map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&zip);
-    let new = folder.join("Install Onyx.exe");
+    let new = folder.join("Onyx.exe");
     if !open.success() || !new.is_file() {
         return Err("The download could not be unpacked. Try again.".into());
     }
-    if net::is_installed() {
-        return Command::new(&new).arg("--update").current_dir(&folder).spawn().map(drop).map_err(|e| e.to_string());
-    }
-    // only the app is on this computer, its server is on another one
     let mine = std::env::current_exe().map_err(|e| e.to_string())?;
     let old = mine.with_file_name(format!("Onyx {HERE}.old"));
     let _ = std::fs::remove_file(&old);
@@ -127,7 +123,7 @@ mod tests {
     use serde_json::json;
 
     fn said(tag: &str, digest: Value) -> Value {
-        json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": [{"name": FILE, "size": 5, "digest": digest, "browser_download_url": "https://github.com/a/b/Onyx-Windows.zip"}]})
+        json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": [{"name": FILE, "size": 5, "digest": digest, "browser_download_url": "https://github.com/a/b/Onyx-Windows-App.zip"}]})
     }
 
     #[test]
@@ -141,17 +137,5 @@ mod tests {
         let mut elsewhere = said("v9.0.0", proof);
         elsewhere["assets"][0]["browser_download_url"] = json!("https://example.com/Onyx-Windows.zip");
         assert!(newer(&elsewhere, "1.0.0").is_none());
-    }
-
-    #[test]
-    #[ignore = "asks GitHub and downloads"]
-    fn a_real_release_arrives_whole() {
-        let mut page = agent(Duration::from_secs(20)).get(PAGE).call().unwrap();
-        let mut release = newer(&serde_json::from_str(&page.body_mut().read_to_string().unwrap()).unwrap(), "0.0.1").unwrap();
-        let to = std::env::temp_dir().join("onyx-update-test.zip");
-        fetch(&release, &to, |_| {}).unwrap();
-        assert_eq!(std::fs::metadata(&to).unwrap().len(), release.size);
-        release.proof = "0".repeat(64);
-        assert!(fetch(&release, &to, |_| {}).is_err() && !to.exists());
     }
 }

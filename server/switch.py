@@ -2,7 +2,7 @@
 device can start it with a button. It uses only what Python brings along, to stay small (nothing of the server is loaded here).
 
     pythonw switch.py <Tailscale name> [--start]"""
-import ctypes, hashlib, http.server, json, math, os, re, subprocess, sys, threading, time, urllib.request
+import ctypes, hashlib, http.server, json, math, os, re, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.cookies import CookieError, SimpleCookie
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -284,6 +284,17 @@ class Door(http.server.BaseHTTPRequestHandler):
         self.answer(200, {"power": "starting" if on else onyx.power if onyx.power == "off" else "closing"})
 
 
+def window():
+    """Onyx in a window of its own: Edge can show a page without anything of a browser around it. Otherwise the usual browser."""
+    address = f"http://127.0.0.1:{PORT}"
+    for place in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        edge = os.path.join(os.environ.get(place, ""), r"Microsoft\Edge\Application\msedge.exe")
+        if os.path.isfile(edge):
+            subprocess.Popen([edge, "--app=" + address])
+            return
+    webbrowser.open(address)
+
+
 class Listening:
     """Answers on the port for as long as Onyx does not."""
 
@@ -343,6 +354,8 @@ if __name__ == "__main__":
     if ctypes.get_last_error() == 183:  # it runs already: that one is told to start Onyx
         if "--start" in sys.argv:
             kernel.SetEvent(bell)
+        if "--open" in sys.argv:
+            window()
         sys.exit()
 
     def listen():
@@ -350,4 +363,6 @@ if __name__ == "__main__":
             if onyx.power == "off":
                 onyx.wanted.set()
     threading.Thread(target=listen, daemon=True).start()
+    if "--open" in sys.argv:
+        threading.Timer(1.5, window).start()  # it answers by then
     serve("--start" in sys.argv)

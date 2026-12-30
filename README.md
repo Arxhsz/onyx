@@ -88,15 +88,15 @@ Without a graphics card it works, but slowly: the first answer can take minutes.
 ## Install it on your PC
 
 1. Download **Onyx-Windows.zip** from the newest [release](../../releases) and unpack all of it.
-2. Open **Install Onyx.exe**. Its window shows what is there already and what is missing: Python 3.11 and Node.js through Microsoft's winget, and about 500 MB of helper programs. (*Install Onyx.cmd* does the same as text.)
+2. Open **Install Onyx.cmd**. Its window shows what is there already and what is missing: Python 3.11 and Node.js through Microsoft's winget, and about 500 MB of helper programs. The installer is a script, so you can read all it does: `window.ps1` and `install.ps1`.
 3. The setup page opens in your browser:
    - choose **chat, coding, pictures**, or any mix
    - it reads your memory, graphics card and free space, then looks for the best uncensored models that fit. You see the name and size of each one before anything is downloaded
-   - or pick **any GGUF model**: one that is on your PC already, a file, or an address on Hugging Face. It says plainly when a model will not run
+   - or pick **any GGUF model**: one that is on your PC already (it can search all drives, or you choose the file), or an address on Hugging Face. It says plainly when a model will not run
    - make your **passcode**, and turn on access for your other devices if you want
 4. A short tour shows you around. You find both again in the settings, under *Models and help*.
 
-The files are not signed, so Windows may warn you. If your virus scanner objects, do not switch it off: [build the app yourself](#build-it-yourself) from this code instead.
+The files are not signed, so Windows may warn you. The installer holds no program of ours, and *Onyx* in the start menu opens in a window of Edge. The separate Windows app (`Onyx-Windows-App.zip`) is an unsigned program that some virus scanners take for a threat; you do not need it. If your scanner objects to anything, do not switch it off: tell us what it says.
 
 **"Uncensored" models** have had their built-in refusals removed. They answer more, and that includes things that are wrong or harmful. What you do with the answers is up to you. Every model also has its own licence; you find it on its page at Hugging Face.
 
@@ -104,7 +104,7 @@ The files are not signed, so Windows may warn you. If your virus scanner objects
 
 **Start and stop:** *Onyx server* in the start menu starts it, and the settings of any app shut it down or start it again.
 
-**Update:** the Windows and Linux apps look for a new release on GitHub every few hours and offer it. They only install a file whose checksum is the one GitHub names. You can also download the release and run the installer again. Chats, models and settings stay.
+**Update:** Onyx on the PC and the Windows and Linux apps look for a new release on GitHub every few hours and offer it. They only install a file whose checksum is the one GitHub names. You can also download the release and run the installer again. Chats, models and settings stay.
 
 ## Your other devices
 
@@ -116,7 +116,7 @@ Onyx is never open to the internet. Your devices reach the PC through [Tailscale
 
 | Device | How to get the app |
 |---|---|
-| Windows | `Onyx.exe`, comes with the installer |
+| Windows | *Onyx* in the start menu; on other PCs `Onyx.exe` from `Onyx-Windows-App.zip` |
 | Android 10 or newer | `Onyx-Android.apk` from the [release](../../releases) |
 | Linux | `Onyx-Linux.AppImage` or `Onyx-Linux.deb` from the [release](../../releases) |
 | iPhone and iPad with iOS 26 | [build it](#build-it-yourself) with Xcode |
@@ -199,7 +199,7 @@ cd apps/windows
 cargo build --release --locked
 ```
 
-To install from the code, put `target/release/onyx.exe` as `Onyx.exe` beside `Install Onyx.cmd` and open that.
+The app is `target/release/onyx.exe` and needs no installation. The server is installed from the code with `Install Onyx.cmd`.
 
 **iPhone and iPad** (a Mac with Xcode 26)
 

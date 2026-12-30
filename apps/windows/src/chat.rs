@@ -855,7 +855,6 @@ impl App {
     pub fn update_card(&mut self, ui: &mut Ui) {
         let Some(release) = self.release.clone() else { return };
         let words = match &self.updating {
-            None if crate::net::is_installed() => format!("You have {}. Onyx shuts down for a moment when the open chats are done, and nothing of yours is lost.", crate::update::HERE),
             None => format!("You have {}. The app opens again by itself.", crate::update::HERE),
             Some(Ok(p)) if *p < 1. => format!("Downloading… {}%", (p * 100.) as u8),
             Some(Ok(_)) => "Installing. The app opens again by itself.".to_owned(),

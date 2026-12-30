@@ -3,7 +3,7 @@
 Used by setup_app.py on a new computer, and by the running server when somebody wants other models later. Any model in the GGUF format can be
 used: found by the search, given by a link, or lying on this computer already. What was chosen is in onyx.json beside the server; without
 that file the computer runs as it was set up by hand."""
-import asyncio, contextlib, ctypes, glob, hashlib, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.parse, webbrowser, winreg, zipfile
+import asyncio, collections, contextlib, ctypes, glob, hashlib, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.parse, webbrowser, winreg, zipfile
 import aiohttp
 import profile_codex as profile
 
@@ -183,9 +183,9 @@ def places():
     return list(dict.fromkeys(os.path.normpath(p) for p in out if p and os.path.isdir(p)))
 
 
-def ollama():
+def ollama(base=None):
     """The models of Ollama lie under names that say nothing; its lists tell which file is which."""
-    base = os.environ.get("OLLAMA_MODELS") or os.path.join(os.path.expanduser("~"), ".ollama", "models")
+    base = base or os.environ.get("OLLAMA_MODELS") or os.path.join(os.path.expanduser("~"), ".ollama", "models")
     for path in glob.glob(os.path.join(base, "manifests", "**", "*"), recursive=True):
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
             with open(path, encoding="utf-8") as f:
@@ -210,6 +210,69 @@ def described(path, name=None, eye=None):
     size, shown = whole_size(path), name or PART.sub("", os.path.basename(path)).removesuffix(".gguf")
     whole, active = measures(shown + " " + about["name"], size, arch="moe" if about["experts"] else about["arch"])
     return {"id": path, "name": shown, "file": path, "mmproj": eye, "size": size, "arch": about["arch"], "context": about["context"], "whole": whole, "active": active, "here": True}
+
+
+PASS = {"windows", "$recycle.bin", "system volume information", "node_modules", "winsxs", "__pycache__", ".git", "$windows.~bt", "windows.old"}
+
+
+def everywhere(seconds=100):
+    """Every model on every drive of this computer, wherever it lies. The folders near the top come first, and several are read at once."""
+    found, seen, end, todo, busy, turn = [], set(), time.monotonic() + seconds, collections.deque(), [0], threading.Condition()
+    for c in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+        if ctypes.windll.kernel32.GetDriveTypeW(f"{c}:\\") in (2, 3) and os.path.exists(f"{c}:\\"):
+            todo.append(f"{c}:\\")
+
+    def read(folder):
+        inner, names = [], set()
+        with contextlib.suppress(OSError), os.scandir(folder) as entries:  # a folder that may not be read is passed over
+            for e in entries:
+                low = e.name.lower()
+                with contextlib.suppress(OSError):
+                    if e.is_dir(follow_symlinks=False):
+                        names.add(low)
+                        if low not in PASS and not e.stat(follow_symlinks=False).st_file_attributes & 0x400:
+                            inner.append(e.path)
+                    elif low.endswith(".gguf") and "mmproj" not in low and e.stat().st_size > 50 << 20:
+                        part = PART.search(e.name)
+                        if not part or part[1] == "00001":
+                            found.append((e.path, None, None))
+        if {"manifests", "blobs"} <= names:  # Ollama, also when it was moved to another drive
+            found.extend((path, name + " (Ollama)", eye) for name, path, eye in ollama(folder))
+        return inner
+
+    def work():
+        while time.monotonic() < end:
+            with turn:
+                while not todo:
+                    if not busy[0] or not turn.wait(1) and time.monotonic() > end:
+                        turn.notify_all()
+                        return
+                folder = todo.popleft()
+                busy[0] += 1
+            inner = read(folder)
+            with turn:
+                todo.extend(inner)
+                busy[0] -= 1
+                turn.notify_all()
+    workers = [threading.Thread(target=work, daemon=True) for _ in range(12)]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join()
+    out = []
+    for path, name, eye in found[:300]:
+        real = os.path.realpath(path)
+        if real not in seen:
+            seen.add(real)
+            with contextlib.suppress(OSError, ValueError):
+                out.append(described(path, name, eye))
+    return out
+
+
+CHOOSE = """import sys, tkinter, tkinter.filedialog as d
+sys.stdout.reconfigure(encoding="utf-8")
+w = tkinter.Tk(); w.withdraw(); w.attributes("-topmost", True)
+print(d.askopenfilename(parent=w, title="Choose a model", filetypes=[("Models", "*.gguf"), ("All files", "*.*")]))"""
 
 
 def here(more=None):
@@ -395,17 +458,21 @@ class Wizard:
     async def given(self, words, kind, pc, folder=None):
         """A model the person names: a file or folder on this computer, or a page or name on Hugging Face (with :Q4_K_M for one size)."""
         words = words.strip().strip('"')
-        known = await self.engine()
         if os.path.exists(words):
-            found = [described(words)] if os.path.isfile(words) else await asyncio.to_thread(here, words)
+            archs = await self.archs()
+            try:
+                found = [described(words)] if os.path.isfile(words) else await asyncio.to_thread(here, words)
+            except (ValueError, KeyError, IndexError):
+                raise RuntimeError("That file is not a whole GGUF model. Choose the file of the model itself, not a part of it.")
             if not found:
                 raise RuntimeError("There is no GGUF model in that folder.")
-            return [self.checked(m, pc, known["archs"]) for m in found]
-        if re.match(r"(?i)[a-z]:\\|\\\\", words):
+            return [self.checked(m, pc, archs) for m in found]
+        if re.match(r"(?i)[a-z]:[\\/]|\\\\", words):
             raise RuntimeError("That file is not on this computer.")
         link = re.fullmatch(r"(?:https?://(?:www\.)?(?:huggingface\.co|hf\.co)/)?([\w.-]+/[\w.-]+?)(?:/(?:tree|blob|resolve)/[\w.-]+(?:/(.+?))?)?(?:\?.*)?(?::([\w-]+))?/?", words)
         if not link:
             raise RuntimeError("Give the address of a model on huggingface.co, its name such as owner/model, or a file on this computer.")
+        known = await self.engine()
         about, files = await asyncio.gather(self.json(f"{HUB}/api/models/{link[1]}?expand[]=gguf&expand[]=downloads&expand[]=createdAt&expand[]=gated"), self.tree(link[1]))
         if about.get("gated"):
             raise RuntimeError("That model needs an account on Hugging Face. Download it there, then choose the file here.")
@@ -424,15 +491,22 @@ class Wizard:
             raise RuntimeError("That model does not fit into the memory or onto the drive of this computer.")
         return [best]
 
+    async def archs(self):
+        """The kinds of models that the engine can run. None when that cannot be looked up now: a model on this computer needs no internet."""
+        try:
+            return (await self.engine())["archs"]
+        except RuntimeError:
+            return None
+
     @staticmethod
     def checked(m, pc, archs):
         runs = fit(m["size"], m["whole"], m["active"], pc)
-        why = f"The engine cannot run this kind of model ({m['arch']})." if m["arch"] not in archs else None if runs else "Too large for the memory of this computer."
+        why = f"The engine cannot run this kind of model ({m['arch']})." if archs and m["arch"] not in archs else None if runs else "Too large for the memory of this computer."
         return {**m, **(runs or {"speed": 0, "how": "no"}), "why": why}
 
-    async def mine(self, pc):
-        known, found = await asyncio.gather(self.engine(), asyncio.to_thread(here))
-        return sorted((self.checked(m, pc, known["archs"]) for m in found if m["arch"] and not re.match(r"flux|sd\d|sdxl|wan|qwen_image|t5|lumina|hidream|ltx|clip|bert|.*(?:bert|embed)", m["arch"])), key=lambda m: (bool(m["why"]), -m["size"]))
+    async def mine(self, pc, everything=False):
+        archs, found = await asyncio.gather(self.archs(), asyncio.to_thread(everywhere if everything else here))
+        return sorted((self.checked(m, pc, archs) for m in found if m["arch"] and not re.match(r"flux|sd\d|sdxl|wan|qwen_image|t5|lumina|hidream|ltx|clip|bert|.*(?:bert|embed)", m["arch"])), key=lambda m: (bool(m["why"]), -m["size"]))
 
     @staticmethod
     def images(pc):
@@ -700,7 +774,13 @@ class Wizard:
         if do == "find":
             return {"models": self.images(pc) if kind == "image" else await self.search(kind, pc, folder)}
         if do == "mine":
-            return {"models": await self.mine(pc)}
+            return {"models": await self.mine(pc, msg.get("everywhere") is True)}
+        if do == "choose":  # Windows' own window for choosing a file, on this computer
+            program = os.path.join(os.path.dirname(sys.executable), "python.exe")
+            asked = await asyncio.to_thread(subprocess.run, [program, "-c", CHOOSE], capture_output=True, text=True, encoding="utf-8", creationflags=QUIET)
+            if asked.returncode:
+                raise RuntimeError("The window for choosing a file did not open. Type the place of the file instead.")
+            return {"models": await self.given(asked.stdout.strip(), kind, pc) if asked.stdout.strip() else []}
         if do == "given":
             return {"models": await self.given(str(msg.get("words", ""))[:500], kind, pc, folder)}
         if do == "start":

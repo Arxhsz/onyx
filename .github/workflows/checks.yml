@@ -44,12 +44,16 @@ jobs:
         run: cargo build --release --locked
       - run: |
           mkdir pack
-          copy apps\windows\target\release\onyx.exe "pack\Install Onyx.exe"
+          mkdir app
+          copy apps\windows\target\release\onyx.exe app\Onyx.exe
+          copy window.ps1 pack
           copy install.ps1 pack
           copy "Install Onyx.cmd" pack
           Copy-Item server pack\server -Recurse
       - uses: actions/upload-artifact@v4
         with: { name: Onyx-Windows, path: pack }
+      - uses: actions/upload-artifact@v4
+        with: { name: Onyx-Windows-App, path: app }
 
   installer:  # takes half an hour, so it runs by hand (Actions, Checks, Run workflow) or when a commit says [setup]
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[setup]')
@@ -57,8 +61,22 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-      - run: .\install.ps1 -Yes -NoStart -To "$HOME\Onyx test"
+      - name: cut off in the middle
         shell: powershell
-      - run: '& "$HOME\Onyx test\tools-venv\Scripts\python.exe" tools\setup_test.py "$HOME\Onyx test"'
+        run: |
+          $p = Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -File install.ps1 -Yes' -PassThru
+          for ($n = 0; $n -lt 120 -and -not (Test-Path "$HOME\Onyx\tools-venv\Scripts\python.exe"); $n++) { Start-Sleep 1 }
+          taskkill /T /F /PID $p.Id
+          if (Test-Path "$HOME\.codex\onyx-root.txt") { throw 'it was finished already' }
+      - name: the window installs the rest, and the setup page is there
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $p = Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -STA -File window.ps1 -Update' -PassThru
+          $p.WaitForExit()
+          $s = Invoke-RestMethod http://127.0.0.1:8787/status
+          $s
+          if ($s.power -ne 'setup') { throw 'the setup page is not there' }
+      - run: '& "$HOME\Onyx\tools-venv\Scripts\python.exe" tools\setup_test.py "$HOME\Onyx"'
         shell: powershell
         env: { PYTHONUTF8: 1 }
