@@ -93,6 +93,7 @@ class AppTest {
         Thread.sleep(500)
         named("Send", 30000)!!.click()
         Thread.sleep(1200)
+        shot("android-sent")
         phone.pressHome()
         phone.openNotification()
         assertNotNull("an alert when the reply is there", phone.wait(Until.findObject(By.textContains("The reply is there")), 90000))
