@@ -201,7 +201,7 @@ cargo build --release --locked
 
 The app is `target/release/onyx.exe` and needs no installation. The server is installed from the code with `Install Onyx.cmd`.
 
-**iPhone and iPad** (a Mac with Xcode 26)
+**iPhone and iPad** (a Mac with Xcode 27)
 
 ```
 cd apps/ios-native
@@ -210,7 +210,7 @@ TEAM=<your team> PHONE=<your device> ./install.sh
 
 `xcrun devicectl list devices` shows the number of your device, and Xcode's settings under *Accounts* show your team. With a free Apple account the app has to be installed again after 7 days.
 
-**Mac** (Apple chip, Xcode 26)
+**Mac** (Apple chip, Xcode 27)
 
 ```
 cd apps/macos-native
