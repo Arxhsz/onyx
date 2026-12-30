@@ -14,9 +14,10 @@ final class PhotoTests: XCTestCase {
             try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/ph/\(pad ? "ipad" : "iphone")-\(name).png"))
         }
         func chat(_ name: String) {
-            if !pad { app.buttons["Chats"].tap(); sleep(1) }
+            if !pad { app.buttons["Chats"].tap(); sleep(2) }
             if name == "Lighthouses", !pad { shot("list") }
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", name)).firstMatch.tap(); sleep(3)
+            app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch.tap(); sleep(3)
+            if !pad { app.swipeLeft(); sleep(2) }  // the list stays open until it is pushed away
         }
         if pad { XCUIDevice.shared.orientation = .landscapeLeft }
         app.launch()
