@@ -36,7 +36,9 @@ fn newer(said: &Value, than: &str) -> Option<Release> {
 }
 
 fn agent(limit: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(limit)).user_agent("onyx").build().into()
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+    ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(limit)).user_agent("onyx").build().into()
 }
 
 /// None as well when GitHub does not answer: then the next look is soon enough.

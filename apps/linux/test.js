@@ -29,6 +29,7 @@ const { _electron } = require('playwright-core'), assert = require('node:assert'
   await page.evaluate(() => openChat('lighthouse'));
   await page.locator('.shot').first().click();
   await page.getByText('1 of 3').waitFor();
+  await page.waitForTimeout(700);  // a key counts once the picture has opened
   await page.keyboard.press('ArrowRight');
   await page.getByText('2 of 3').waitFor();
   await page.waitForTimeout(900);

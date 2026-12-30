@@ -33,7 +33,10 @@ $parts = [ordered]@{
     codex    = @("$from\codex\package-lock.json", "$To\codex\node_modules\onyx-done.txt")
     browser  = @("$from\browser\package-lock.json", "$To\browser\node_modules\onyx-done.txt")
 }
-function Print($file) { (Get-FileHash $file -Algorithm SHA256).Hash }
+function Print($file) {  # the same for every kind of line ending
+    $text = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($file).Replace("`r", ''))
+    [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($text)).Replace('-', '')
+}
 function Whole($part) { $list, $mark = $parts[$part]; (Test-Path $mark) -and ((Get-Content $mark -Raw).Trim() -eq (Print $list)) }
 function Part($part, $what, [scriptblock]$how) {
     if (Whole $part) { Note skip $part; return }
