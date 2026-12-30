@@ -83,7 +83,7 @@ jobs:
 
   installer:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - run: .\install.ps1 -Yes -NoStart -To "$HOME\Onyx test"

@@ -14,6 +14,7 @@ STORE = os.environ.get("ONYX_MODELS") or os.path.join(os.path.expanduser("~"), "
 HUB, GIT = "https://huggingface.co", "https://api.github.com/repos/"
 KINDS = ("chat", "coding", "image")
 GB = 1 << 30
+ROOM = 32768  # a chat needs this much: what Onyx tells the model at the start is about 14000 tokens long
 AGENT = {"User-Agent": "onyx-setup"}
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 QUANT = re.compile(r"(?i)(?:^|[-_./])((?:UD-)?(?:I?Q\d+(?:_[A-Z0-9]+)*|TQ\d_\d|BF16|F16|F32))(?=[-_./]|$)")
@@ -317,6 +318,8 @@ class Wizard:
 
     def rate(self, repo, about, files, pc, kind, free):
         """The best size of one model for this computer, or None."""
+        if kind != "image" and 0 < ((about.get("gguf") or {}).get("context_length") or 0) < ROOM:
+            return None
         sizes, eye = self.versions(files)
         best, name = None, repo.split("/")[-1]
         for tag, paths, size in sizes:
@@ -722,16 +725,17 @@ class Wizard:
     def context(m, pc):
         """How much of a chat the model can keep in mind. More needs more memory."""
         left = pc["memory"] + (pc["cards"][0]["memory"] if pc["cards"] else 0) - m["size"] - 7 * GB
-        most = 131072 if left > 14 * GB else 65536 if left > 6 * GB else 32768 if left > 2 * GB else 16384
+        most = 131072 if left > 14 * GB else 65536 if left > 6 * GB else ROOM
         return min(most, m["context"] or most)
 
     def launcher(self, kind, m, context):
         """A small file that starts the model. The engine itself decides what goes onto the graphics card."""
         path, quoted = os.path.join(ROOT, f"model-{kind}.cmd"), lambda t: '"' + t.replace("%", "%%") + '"'
         eye = f" --mmproj {quoted(m['mmproj'])}" if m.get("mmproj") else ""
+        fast = "" if cards() else f" -tb {os.cpu_count() or 4}"  # reading a long text uses every core when there is no graphics card
         lines = ["@echo off", f"title Onyx model - close this window to stop it", "chcp 65001 >nul", "rem Written by the setup of Onyx.",
                  f"{quoted(self.engine_path() or os.path.join(ROOT, 'engines', 'llama', 'llama-server.exe'))} -m {quoted(m['file'])}{eye} --alias local-model --host 127.0.0.1 --port 8081"
-                 f" -c {context} -np 1 --jinja --log-file {quoted(os.path.join(ROOT, 'model.log'))}", ""]
+                 f" -c {context} -np 1{fast} --jinja --log-file {quoted(os.path.join(ROOT, 'model.log'))}", ""]
         with open(path, "w", encoding="utf-8", newline="\r\n") as f:
             f.write("\n".join(lines))
         return path

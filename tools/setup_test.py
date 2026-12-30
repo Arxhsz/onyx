@@ -81,7 +81,7 @@ async def main():
         async with web.ws_connect(BASE + "/ws", headers={"Origin": BASE, "Cookie": session}, max_msg_size=0) as ws:
             await ws.send_json({"op": "visible", "on": True})
             await ws.send_json({"op": "new", "mode": "chat"})
-            chat, words, end = None, "", time.time() + 480
+            chat, words, end = None, "", time.time() + 1800  # a cloud computer reads the long beginning very slowly
             while time.time() < end:
                 msg = await ws.receive_json(timeout=max(1, end - time.time()))
                 if msg["type"] == "thread" and not chat:
