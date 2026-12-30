@@ -322,7 +322,14 @@ impl App {
                     if button(ui, "Tour", RAISED2, TEXT, None).clicked() {
                         self.panel = Some(Panel::Tour(0));
                     }
+                    if crate::update::possible() && self.release.is_none() && button(ui, "Look for updates", RAISED2, TEXT, None).clicked() {
+                        self.net.look_for_update();
+                        self.panel = None;
+                    }
                 });
+                if self.release.is_some() {
+                    self.update_card(ui);
+                }
                 heading(ui, "Alerts while another window is in front");
                 changed |= toggle(ui, &mut self.settings.approvals, "Approvals and questions", accent);
                 changed |= toggle(ui, &mut self.settings.replies, "Finished replies and pictures", accent);

@@ -66,6 +66,10 @@ async def main():
             return job.get("stage") == "done"
         await until("the download", 600, loaded)
         print("downloaded", flush=True)
+        async with web.post(BASE + "/setup/passcode", json={"passcode": "short"}, headers={"X-Setup-Code": code}) as r:
+            assert r.status == 400, await r.text()
+        async with web.post(BASE + "/setup/passcode", json={"passcode": "only-for-this-test"}, headers={"X-Setup-Code": code}) as r:
+            assert r.status == 200, await r.text()
         async with web.post(BASE + "/setup/go", headers={"X-Setup-Code": code}) as r:
             assert (await r.json()).get("ok")
 
@@ -73,8 +77,8 @@ async def main():
             now = await status()
             return now if now.get("power") in (None, "on") else None
         print("on:", await until("Onyx starting", 300, on), flush=True)
-        async with web.post(BASE + "/login", json={"passcode": "short", "code": code}, headers={"Origin": BASE}) as r:
-            assert r.status == 400, await r.text()
+        async with web.post(BASE + "/login", json={"passcode": "wrong-one", "code": code}, headers={"Origin": BASE}) as r:
+            assert r.status == 403, await r.text()
         async with web.post(BASE + "/login", json={"passcode": "only-for-this-test", "code": code}, headers={"Origin": BASE}) as r:
             assert r.status == 200, await r.text()
             session = r.headers["Set-Cookie"].split(";")[0]

@@ -89,8 +89,7 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def pass_hash(passcode, salt):
-    return hashlib.scrypt(passcode.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
+pass_hash = private.pass_hash
 
 
 def broad(cwd):

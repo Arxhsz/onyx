@@ -1,6 +1,6 @@
 """Files that only this PC's user may read: not the accounts that run the model's commands in Folder mode.
 The permissions are there from the moment a file is created, before anything is written into it."""
-import ctypes, msvcrt, os, time
+import ctypes, hashlib, msvcrt, os, time
 from ctypes import wintypes as w
 
 adv, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
@@ -59,6 +59,10 @@ def write(path, text):
             if attempt == 19:
                 raise
             time.sleep(.05)
+
+
+def pass_hash(passcode, salt):
+    return hashlib.scrypt(passcode.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
 
 
 MARKS = {0x2062: None, 0x2063: None}  # the invisible signs around pasted text; titles go without them

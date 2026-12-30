@@ -26,24 +26,52 @@ pub fn address() -> String {
 }
 
 /// After a restart of the PC nothing answers yet. On the PC itself this app can start the small program that does.
-fn switch_here() -> Option<std::path::PathBuf> {
-    let folder = std::path::PathBuf::from(std::env::var_os("USERPROFILE")?).join("llama.cpp");
-    if folder.join("switch.cmd").is_file() {
-        return Some(folder);
-    }
-    // the installer writes down where it put everything
+/// The installer writes down where it put everything.
+fn installed() -> Option<std::path::PathBuf> {
     let folder = std::fs::read_to_string(std::path::PathBuf::from(std::env::var_os("USERPROFILE")?).join(".codex").join("onyx-root.txt")).ok()?;
     let folder = std::path::PathBuf::from(folder.trim());
+    (folder.join("switch.py").is_file() && folder.join(PYTHON).is_file()).then_some(folder)
+}
+
+const PYTHON: &str = r"tools-venv\Scripts\pythonw.exe";
+
+/// The same folder on a computer where Onyx was put by hand.
+fn by_hand() -> Option<std::path::PathBuf> {
+    let folder = std::path::PathBuf::from(std::env::var_os("USERPROFILE")?).join("llama.cpp");
     folder.join("switch.cmd").is_file().then_some(folder)
 }
 
-pub fn is_here() -> bool {
-    switch_here().is_some()
+/// Whether the installer put the server on this computer.
+pub fn is_installed() -> bool {
+    by_hand().is_none() && installed().is_some()
 }
 
+pub fn public() -> bool {
+    HOME.is_empty()
+}
+
+pub fn is_here() -> bool {
+    by_hand().or_else(installed).is_some()
+}
+
+/// Starts Onyx, or goes on with its setup when that was not finished.
 fn start_here() -> bool {
     use std::os::windows::process::CommandExt;
-    switch_here().is_some_and(|folder| std::process::Command::new("cmd.exe").args(["/c", "switch.cmd", "--start"]).current_dir(folder).creation_flags(0x0800_0000).spawn().is_ok())
+    if let Some(folder) = by_hand() {
+        return std::process::Command::new("cmd.exe").args(["/c", "switch.cmd", "--start"]).current_dir(folder).creation_flags(0x0800_0000).spawn().is_ok();
+    }
+    start_installed()
+}
+
+/// The app that the installer has just put in place.
+pub fn open_app() {
+    if let Some(folder) = installed() {
+        let _ = std::process::Command::new(folder.join("app\\Onyx.exe")).current_dir(folder.join("app")).spawn();
+    }
+}
+
+pub fn start_installed() -> bool {
+    installed().is_some_and(|folder| std::process::Command::new(folder.join(PYTHON)).arg(folder.join("switch.py")).arg("--start").current_dir(folder).spawn().is_ok())
 }
 
 /// A picture as a JPEG of at most 1600 points, the right way up, and a preview of it. None for a kind that only the PC can read.
@@ -79,6 +107,8 @@ pub fn shrink(data: &[u8]) -> Option<(Vec<u8>, egui::ColorImage)> {
 
 pub enum Event {
     SignIn { setup: bool },
+    Update(Option<crate::update::Release>),
+    Updating(Result<f32, String>), // how much of it is there
     SignInFailed(String),
     AddressTaken,
     Progress { ticket: u64, share: f32 },
@@ -264,6 +294,43 @@ impl Net {
         });
     }
 
+    /// Looks for a new version soon after the start and every few hours.
+    pub fn watch_updates(&self) {
+        let net = self.clone();
+        std::thread::spawn(move || {
+            crate::update::tidy();
+            std::thread::sleep(Duration::from_secs(8));
+            loop {
+                if let Some(release) = crate::update::look() {
+                    net.emit(Event::Update(Some(release)));
+                }
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+            }
+        });
+    }
+
+    /// Asked for in the settings: says as well when there is nothing new.
+    pub fn look_for_update(&self) {
+        self.background(|_| Event::Update(crate::update::look()));
+    }
+
+    pub fn update(&self, release: crate::update::Release) {
+        self.background(move |net| {
+            let shown = std::cell::Cell::new(0.);
+            let done = crate::update::install(&release, |share| {
+                if share - shown.get() > 0.01 {
+                    shown.set(share);
+                    net.emit(Event::Updating(Ok(share.min(0.99))));
+                }
+            });
+            if done.is_ok() && crate::net::is_installed() {
+                // the installer waits until the open chats are done
+                let _ = net.post("power", "application/json", br#"{"on":false,"when":"done","restart":false}"#);
+            }
+            Event::Updating(done.map(|()| 1.))
+        });
+    }
+
     /// Tries another computer. Its address is only kept when Onyx answers there.
     pub fn use_address(&self, typed: &str) {
         let (net, mut to) = (self.clone(), typed.trim().trim_end_matches('/').to_owned());
@@ -437,8 +504,14 @@ impl Net {
     }
 
     fn run(self, outbox: mpsc::Receiver<Out>) {
+        let mut begun = std::env::var_os("ONYX_URL").is_some(); // the app starts Onyx, or shows its setup, once by itself
         loop {
             match self.status() {
+                Some(status) if status["power"] == "setup" => {
+                    begun = begun || start_installed(); // its page opens in the browser
+                    self.emit(Event::Lost);
+                    std::thread::sleep(Duration::from_secs(2));
+                }
                 Some(status) if status["loggedIn"] == true && matches!(status["power"].as_str(), Some("off" | "starting" | "closing")) => {
                     let words = |k: &str| status[k].as_str().unwrap_or_default().to_owned();
                     self.emit(Event::Power { state: words("power"), problem: words("problem"), percent: status["percent"].as_u64().map(|p| p.min(100) as u8), restart: status["restart"] == true });
@@ -451,11 +524,18 @@ impl Net {
                     self.emit(Event::Lost);
                     std::thread::sleep(Duration::from_millis(700));
                 }
+                Some(status) if status["power"] == "starting" => {
+                    begun = true; // nobody can sign in before it is there
+                    self.emit(Event::Lost);
+                    std::thread::sleep(Duration::from_secs(1));
+                }
                 Some(status) => {
+                    begun = true;
                     self.emit(Event::SignIn { setup: status["needsSetup"] == true });
                     while !matches!(outbox.recv(), Ok(Out::Restart)) {}
                 }
                 None => {
+                    begun = begun || start_installed();
                     self.emit(Event::Lost);
                     std::thread::sleep(Duration::from_secs(2));
                 }

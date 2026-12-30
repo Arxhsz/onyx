@@ -44,7 +44,7 @@ jobs:
         run: cargo build --release --locked
       - run: |
           mkdir pack
-          copy apps\windows\target\release\onyx.exe pack\Onyx.exe
+          copy apps\windows\target\release\onyx.exe "pack\Install Onyx.exe"
           copy install.ps1 pack
           copy "Install Onyx.cmd" pack
           Copy-Item server pack\server -Recurse

@@ -88,7 +88,7 @@ Without a graphics card it works, but slowly: the first answer can take minutes.
 ## Install it on your PC
 
 1. Download **Onyx-Windows.zip** from the newest [release](../../releases) and unpack all of it.
-2. Open **Install Onyx.cmd**. It says what it is going to install and asks first. If they are missing, it gets Python 3.11 and Node.js through Microsoft's winget, and then about 500 MB of helper programs.
+2. Open **Install Onyx.exe**. Its window shows what is there already and what is missing: Python 3.11 and Node.js through Microsoft's winget, and about 500 MB of helper programs. (*Install Onyx.cmd* does the same as text.)
 3. The setup page opens in your browser:
    - choose **chat, coding, pictures**, or any mix
    - it reads your memory, graphics card and free space, then looks for the best uncensored models that fit. You see the name and size of each one before anything is downloaded
@@ -100,15 +100,18 @@ The files are not signed, so Windows may warn you. If your virus scanner objects
 
 **"Uncensored" models** have had their built-in refusals removed. They answer more, and that includes things that are wrong or harmful. What you do with the answers is up to you. Every model also has its own licence; you find it on its page at Hugging Face.
 
+**Closed too early?** Nothing is lost. Open *Onyx server* in the start menu: the installation, the download or the setup goes on where it was, and finished parts are skipped.
+
 **Start and stop:** *Onyx server* in the start menu starts it, and the settings of any app shut it down or start it again.
-**Update:** shut Onyx down, download the new release and run *Install Onyx.cmd* again. Chats, models and settings stay.
+
+**Update:** the Windows and Linux apps look for a new release on GitHub every few hours and offer it. They only install a file whose checksum is the one GitHub names. You can also download the release and run the installer again. Chats, models and settings stay.
 
 ## Your other devices
 
 Onyx is never open to the internet. Your devices reach the PC through [Tailscale](https://tailscale.com), a private network between them (free for personal use):
 
-1. Install Tailscale on the PC and on the other device, and sign in with the same account on both.
-2. On the setup page, turn on access for your other devices. It shows an address such as `https://name.something.ts.net`.
+1. Install Tailscale on the other device, and sign in with the account that you use on the PC.
+2. On the setup page, press **Set up Tailscale**. It installs Tailscale if it is missing and opens the pages where you sign in and allow the address. It shows an address such as `https://name.something.ts.net`.
 3. Enter that address and your passcode in the app.
 
 | Device | How to get the app |
@@ -179,6 +182,7 @@ In the settings, *Permissions* makes Full PC ask first for deleting, installing,
 | "Your PC does not answer" on another device | Is the PC on and awake, and is Tailscale connected on both? |
 | Tailscale "waits for you" | Turn on HTTPS certificates and Serve in its admin page, then try again |
 | The model stands still | *Restart* in the settings, or `/restart` in a chat |
+| Onyx says that the model did not load | It names the reason and has tried the processor without the graphics card already. Press *Choose another model* on the PC and take a smaller one |
 | The installer says Onyx is running | Shut it down in the settings and run it again |
 | Forgotten what a command is called | Type `/` in the message box |
 

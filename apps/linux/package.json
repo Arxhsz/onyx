@@ -1,17 +1,17 @@
 {
   "name": "onyx",
   "productName": "Onyx",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Onyx for Linux: your own AI, running on your own PC",
   "author": "Onyx <onyx@users.noreply.github.com>",
   "homepage": "https://github.com",
   "main": "main.js",
   "private": true,
-  "scripts": { "start": "electron .", "build": "electron-builder --linux", "test": "node test.js" },
+  "scripts": { "start": "electron .", "build": "electron-builder --linux", "test": "node update.test.js && node test.js" },
   "devDependencies": { "electron": "45.8.3", "electron-builder": "26.18.0" },
   "build": {
     "appId": "app.onyx.client",
-    "files": ["main.js", "preload.js", "address.html", "address.js", "icon.png"],
+    "files": ["main.js", "update.js", "preload.js", "address.html", "address.js", "icon.png"],
     "linux": { "target": ["AppImage", "deb"], "category": "Utility", "icon": "icon.png", "maintainer": "Onyx" }
   }
 }

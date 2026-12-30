@@ -3,13 +3,14 @@
 Used by setup_app.py on a new computer, and by the running server when somebody wants other models later. Any model in the GGUF format can be
 used: found by the search, given by a link, or lying on this computer already. What was chosen is in onyx.json beside the server; without
 that file the computer runs as it was set up by hand."""
-import asyncio, contextlib, ctypes, glob, hashlib, json, os, re, shutil, struct, subprocess, sys, time, urllib.parse, winreg, zipfile
+import asyncio, contextlib, ctypes, glob, hashlib, json, os, re, shutil, struct, subprocess, sys, threading, time, urllib.parse, webbrowser, winreg, zipfile
 import aiohttp
 import profile_codex as profile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CONFIG = os.environ.get("ONYX_CONFIG") or os.path.join(ROOT, "onyx.json")
+CHOSEN = os.path.join(os.path.dirname(CONFIG), "onyx-setup.json")  # what is being downloaded, so that a setup that was cut off goes on by itself
 STORE = os.environ.get("ONYX_MODELS") or os.path.join(os.path.expanduser("~"), "models")
 HUB, GIT = "https://huggingface.co", "https://api.github.com/repos/"
 KINDS = ("chat", "coding", "image")
@@ -232,8 +233,10 @@ def here(more=None):
 
 
 class Wizard:
-    def __init__(self, running=False):
-        """`running`: inside the server of a computer that is set up already."""
+    def __init__(self, running=False, again=False):
+        """`running`: inside the server of a computer that is set up already. `again`: another model has to be chosen."""
+        self.again = again
+        self.net, self.net_task = {}, None
         self.session, self.job, self.task, self.known, self.pc, self.trees, self.running = None, None, None, None, None, {}, running
 
     async def get(self, url):
@@ -449,13 +452,16 @@ class Wizard:
 
     def state(self):
         j = self.job
-        if not j:
-            return {"stage": "none"}
+        if not j:  # chosen and downloaded before, by a setup that did not get to its end
+            return {"stage": "none"} if self.running or self.again or not load().get("kinds") else {"stage": "done", "what": "Everything is there", "done": 1, "total": 1}
         now = time.monotonic()
         j["seen"] = [s for s in j["seen"] if s[0] > now - 12] + [(now, j["done"])]
         (t0, d0), (t1, d1) = j["seen"][0], j["seen"][-1]
         rate = (d1 - d0) / (t1 - t0) if t1 - t0 > 1 else 0
         return {"stage": j["stage"], "what": j["what"], "done": j["done"], "total": j["total"], "rate": int(rate), "left": int((j["total"] - j["done"]) / rate) if rate > 1000 else None, "problem": j["problem"]}
+
+    def busy(self):
+        return any(t and not t.done() for t in (self.task, self.net_task))
 
     def start(self, chosen, folder, pc):
         """`chosen` is {kind: a model from the lists}. Runs on its own; `state` tells how far it is."""
@@ -468,11 +474,15 @@ class Wizard:
     def stop(self):
         if self.task:
             self.task.cancel()
+        with contextlib.suppress(OSError):
+            os.remove(CHOSEN)
 
     async def run(self, chosen, folder, pc):
         j = self.job
         try:
             await self.everything(chosen, folder, pc)
+            with contextlib.suppress(OSError):
+                os.remove(CHOSEN)
             j.update(stage="done", what="Everything is there")
         except asyncio.CancelledError:
             j.update(stage="stopped", what="Stopped. What was downloaded is kept.")
@@ -534,7 +544,16 @@ class Wizard:
         return wanted, {"name": "FLUX.2 klein 4B", "files": config}
 
     async def fetch(self, address, to, size, proof):
-        """Goes on where an earlier try ended, and only keeps a file whose content is what its page says."""
+        """Only keeps a file whose content is what its page says. One that arrives damaged is fetched once more."""
+        base = self.job["done"]
+        for turn in range(2):
+            if await self.get_file(address, to, size, proof):
+                return
+            self.job["done"] = base
+        raise RuntimeError(f"{os.path.basename(to)} arrived damaged twice. Something changes it on its way, often a virus scanner or a proxy. Try again, or choose another model.")
+
+    async def get_file(self, address, to, size, proof):
+        """Goes on where an earlier try ended. False when the content is not right."""
         j, part = self.job, to + ".part"
         os.makedirs(os.path.dirname(to), exist_ok=True)
         base, tries = j["done"], 0
@@ -563,12 +582,21 @@ class Wizard:
                     raise RuntimeError("The connection keeps breaking. Press Try again; it goes on where it stopped.")
                 await asyncio.sleep(min(30, 2 ** tries))
         if proof:
-            what, j["what"] = j["what"], "Checking " + os.path.basename(to)
-            if await asyncio.to_thread(digest, part) != proof:
-                os.remove(part)
-                raise RuntimeError(f"{os.path.basename(to)} arrived damaged and was thrown away. Try again.")
+            what, j["what"] = j["what"], "Checking that the file is whole. That takes minutes when it is large"
+            right = await asyncio.to_thread(digest, part) == proof
             j["what"] = what
-        os.replace(part, to)
+            if not right:
+                print("setup: damaged", os.path.basename(to), flush=True)
+                os.remove(part)
+                return False
+        for turn in range(60):  # a virus scanner may still be reading a file that has just arrived
+            try:
+                os.replace(part, to)
+                return True
+            except PermissionError:
+                if turn == 59:
+                    raise RuntimeError(f"Another program keeps {os.path.basename(to)} open, often a virus scanner. Try again in a few minutes: it is downloaded already.")
+                await asyncio.sleep(2)
 
     async def unpack(self, ways, place, program, words):
         """Tries the best build first and takes the next one when it does not run on this computer."""
@@ -667,7 +695,7 @@ class Wizard:
             raise RuntimeError("Give a whole folder path on this computer, such as D:\\models.")
         if do == "computer":
             config = load()
-            return {**pc, "running": self.running, "now": {k: m["name"] for k, m in (config.get("models") or {}).items()}, "back": self.running and os.path.exists(CONFIG), "job": self.state(),
+            return {**pc, "running": self.running, "now": {k: m["name"] for k, m in (config.get("models") or {}).items()}, "back": self.running and os.path.exists(CONFIG), "job": self.state(), "unfinished": None if self.running else unfinished(), "again": self.again,
                     "pictures": await asyncio.to_thread(self.pictures)}
         if do == "find":
             return {"models": self.images(pc) if kind == "image" else await self.search(kind, pc, folder)}
@@ -679,16 +707,31 @@ class Wizard:
             picked = msg.get("chosen")
             if not isinstance(picked, dict) or not picked or set(picked) - set(KINDS) or not all(isinstance(m, dict) for m in picked.values()):
                 raise RuntimeError("Choose a model first.")
-            self.start(await self.trusted(picked, pc, folder), folder, pc)
+            ready = await self.trusted(picked, pc, folder)
+            self.start(ready, folder, pc)
+            if not self.running:
+                with open(CHOSEN, "w", encoding="utf-8") as f:
+                    json.dump({"chosen": picked, "folder": folder}, f)
         elif do == "stop":
             self.stop()
         elif do == "back" and self.running:
             await asyncio.to_thread(self.back)
         elif do == "network":
-            return await asyncio.to_thread(network, bool(msg.get("open")))
+            if msg.get("open") and not self.running and not (self.net_task and not self.net_task.done()):
+                self.net = {"busy": "Looking for Tailscale"}
+                self.net_task = asyncio.create_task(asyncio.to_thread(self.connect))
+            return self.net if self.net.get("busy") or self.net.get("problem") and not msg.get("again") else await asyncio.to_thread(network)
         elif do == "startup":
             await asyncio.to_thread(startup, bool(msg.get("on")))
         return self.state()
+
+    def connect(self):
+        """Tailscale from nothing to an address. The person says yes to Windows, signs in, and allows the address; the rest happens here."""
+        try:
+            tailscale(lambda words: self.net.update(busy=words))
+            self.net = {}
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+            self.net = {**network(), "problem": str(e) or "That did not work."}
 
     async def trusted(self, picked, pc, folder):
         """Only names come from the page; sizes, files and proofs are looked up again."""
@@ -735,35 +778,104 @@ class Wizard:
         fast = "" if cards() else f" -tb {os.cpu_count() or 4}"  # reading a long text uses every core when there is no graphics card
         lines = ["@echo off", f"title Onyx model - close this window to stop it", "chcp 65001 >nul", "rem Written by the setup of Onyx.",
                  f"{quoted(self.engine_path() or os.path.join(ROOT, 'engines', 'llama', 'llama-server.exe'))} -m {quoted(m['file'])}{eye} --alias local-model --host 127.0.0.1 --port 8081"
-                 f" -c {context} -np 1{fast} --jinja --log-file {quoted(os.path.join(ROOT, 'model.log'))}", ""]
+                 f" -c {context} -np 1{fast} %ONYX_TRY% --jinja --log-file {quoted(os.path.join(ROOT, 'model.log'))}", ""]
         with open(path, "w", encoding="utf-8", newline="\r\n") as f:
             f.write("\n".join(lines))
         return path
 
 
-def network(open_it):
-    """Whether Tailscale is here, and the address under which the person's other devices reach Onyx. It is never open to the internet."""
-    tool = shutil.which("tailscale") or os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tailscale", "tailscale.exe")
-    if not os.path.exists(tool):
-        return {"here": False}
+def unfinished():
+    """What the last setup was downloading when it was cut off."""
     try:
-        said = json.loads(subprocess.run([tool, "status", "--json"], capture_output=True, text=True, encoding="utf-8", timeout=20, creationflags=QUIET).stdout or "{}")
+        with open(CHOSEN, encoding="utf-8") as f:
+            last = json.load(f)
+        return last if isinstance(last["chosen"], dict) and last["chosen"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+# Tailscale: a private network between the person's own devices. Onyx is never open to the internet.
+
+SIGN_IN = re.compile(r"https://login\.tailscale\.com/[\w./?=&%-]+")
+
+
+def tool():
+    path = shutil.which("tailscale") or os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tailscale", "tailscale.exe")
+    return path if os.path.exists(path) else None
+
+
+def told(program):
+    try:
+        return json.loads(subprocess.run([program, "status", "--json"], capture_output=True, text=True, encoding="utf-8", timeout=20, creationflags=QUIET).stdout or "{}")
     except (OSError, ValueError, subprocess.SubprocessError):
-        said = {}
+        return {}
+
+
+def network():
+    """Whether Tailscale is here, and the address under which the person's other devices reach Onyx."""
+    program = tool()
+    if not program:
+        return {"here": False}
+    said = told(program)
     name = ((said.get("Self") or {}).get("DNSName") or "").rstrip(".")
     if said.get("BackendState") != "Running" or not name:
         return {"here": True, "signedIn": False}
-    if open_it:
-        try:
-            done = subprocess.run([tool, "serve", "--bg", "8787"], capture_output=True, text=True, timeout=40, creationflags=QUIET)
-        except subprocess.TimeoutExpired:  # it waits when the person has to allow it on their Tailscale page first
-            raise RuntimeError("Tailscale waits for you: turn on HTTPS certificates and Serve in its admin page, then try again.")
-        if done.returncode:
-            raise RuntimeError((done.stderr or done.stdout).strip()[-300:] or "Tailscale did not open the address.")
-        config = load()
-        config["hosts"] = sorted({*config.get("hosts", []), name})
-        save(config)
     return {"here": True, "signedIn": True, "open": name in load().get("hosts", []), "address": "https://" + name}
+
+
+def asks(command, minutes, done=lambda: False):
+    """Runs a command of Tailscale that may wait for the person, and shows them the page that it names."""
+    p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=QUIET)
+    lines, shown, end = [], set(), time.monotonic() + minutes * 60
+    reader = threading.Thread(target=lambda: lines.extend(iter(p.stdout.readline, "")), daemon=True)
+    reader.start()
+    try:
+        while p.poll() is None and not done():
+            for page in set(SIGN_IN.findall("".join(lines))) - shown:
+                shown.add(page)
+                webbrowser.open(page)
+            if time.monotonic() > end:
+                raise RuntimeError("Tailscale waited too long for you. Press the button to try again.")
+            time.sleep(.5)
+    finally:
+        if p.poll() is None:
+            p.kill()
+    reader.join(3)
+    if p.returncode and not done():
+        raise RuntimeError("".join(lines).strip()[-300:] or "Tailscale said no.")
+
+
+def tailscale(tell):
+    if not tool():
+        winget = shutil.which("winget")
+        if not winget:
+            raise RuntimeError("This computer cannot install it by itself. Get it from tailscale.com/download, then press the button again.")
+        tell("Installing Tailscale. Say yes when Windows asks.")
+        subprocess.run([winget, "install", "--id", "Tailscale.Tailscale", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=900, creationflags=QUIET)
+        if not tool():
+            raise RuntimeError("Tailscale was not installed. Press the button to try again, or get it from tailscale.com/download.")
+    program = tool()
+    tell("Waiting for Tailscale")
+    for _ in range(30):  # right after the installation its service is not there yet
+        if told(program).get("BackendState") not in (None, "", "NoState", "Starting"):
+            break
+        time.sleep(1)
+    if not network().get("signedIn"):
+        tell("Sign in to Tailscale on the page that opened in your browser")
+        asks([program, "up"], 10, lambda: network().get("signedIn"))
+        for _ in range(20):
+            if network().get("signedIn"):
+                break
+            time.sleep(1)
+    tell("Opening the private address. If Tailscale shows a page, allow it there")
+    asks([program, "serve", "--bg", "8787"], 10)
+    now = network()
+    if not now.get("signedIn"):
+        raise RuntimeError("Tailscale is not signed in yet. Press the button to try again.")
+    config = load()
+    config["hosts"] = sorted({*config.get("hosts", []), now["address"].removeprefix("https://")})
+    save(config)
 
 
 def startup(on):

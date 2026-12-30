@@ -5,14 +5,14 @@ const KINDS = {chat: ['Chat', 'Talking, questions, writing, looking things up on
 const key = new URLSearchParams(location.hash.slice(1)).get('code') || sessionStorage.setupCode || '';
 if (key) { sessionStorage.setupCode = key; history.replaceState(null, '', location.pathname); }
 const wanted = new Set(), lists = {}, chosen = {};  // chosen: {kind: a model}; for coding, 'same' means the one for chat
-let pc = null, step = 0, folder = '', passcode = '', timer = 0;
+let pc = null, step = 0, folder = '', passcode = '', saved = false, timer = 0;  // saved: the PC has a passcode already
 
 const gb = n => n >= 1e12 ? (n / 2 ** 40).toFixed(1) + ' TB' : (n / 2 ** 30).toFixed(n < 10 * 2 ** 30 ? 1 : 0) + ' GB';
 async function ask(what) {
   let reply;
   try { reply = await fetch('/setup/ask', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Setup-Code': key}, body: JSON.stringify(what)}); }
-  catch { throw new Error('This page has lost the setup program. Is its window still open?'); }
-  if (reply.status === 401) throw new Error(pc?.running === undefined ? 'Open this page with the link from the setup window, or sign in to Onyx first.' : 'You are signed out. Sign in to Onyx again.');
+  catch { throw new Error('The setup is not running any more. Open Onyx server in the start menu: it goes on where it was.'); }
+  if (reply.status === 401) throw new Error(pc?.running === undefined ? 'Open Onyx server in the start menu to come back here, or sign in to Onyx first.' : 'You are signed out. Sign in to Onyx again.');
   const body = await reply.json();
   if (body.error) throw new Error(body.error);
   return body;
@@ -44,6 +44,14 @@ function kinds() {
   at(0);
   show('What do you want Onyx for?', 'Pick one, two or all of them. You can add the others later in Settings.', ...Object.entries(KINDS).map(([kind, [name, about]]) =>
     card('checkbox', wanted.has(kind), name, about, pc?.now?.[kind] || (kind === 'image' ? pc?.pictures : pc?.running) ? 'Set up' : '', () => { wanted.has(kind) ? wanted.delete(kind) : wanted.add(kind); kinds(); })));
+  if (!pc.running) {  // models from an earlier setup, or of another program: chosen with one click, without a download
+    if (!lists.here) mine();
+    const ready = lists.here.models.filter(m => !m.why).slice(0, 4);
+    if (ready.length) $('page').append(el('h2', 'Already on this computer'), el('p', 'Take one of these for chat and coding, and skip the download.'), ...ready.map(m => {
+      const b = card('button', false, m.name, speed(m), gb(m.size), async () => { wanted.clear(); wanted.add('chat').add('coding'); chosen.chat = m; chosen.coding = 'same'; b.disabled = true; await begin(); b.disabled = false; });
+      b.removeAttribute('aria-checked'); return b;
+    }));
+  }
   if (pc?.back) {
     const b = el('button', 'Go back to the models from before', 'link');
     b.onclick = async () => { b.disabled = true; try { await ask({do: 'back'}); again('Your earlier models are chosen again.'); } catch (e) { $('page').append(trouble(e)); } };
@@ -77,7 +85,7 @@ async function mine() {
   lists.here = {models: [], busy: true};
   try { lists.here.models = (await ask({do: 'mine'})).models; } catch (e) { lists.here.problem = e.message; }
   lists.here.busy = false;
-  if (step === 1) models();
+  if (step === 1) models(); else if (step === 0 && lists.here.models.some(m => !m.why)) kinds();
 }
 
 function models() {
@@ -143,15 +151,21 @@ async function begin() {
   try { await ask({do: 'start', chosen: chosenNow, folder}); getting(); } catch (e) { $('page').append(trouble(e)); $('go').disabled = false; }
 }
 
+// the setup was cut off while it was downloading: the same models again, from where each file ended
+async function resume() {
+  at(3); show('Going on where it stopped', '', el('div', 'Looking at what is there already', 'wait')); $('foot').replaceChildren();
+  try { await ask({do: 'start', ...pc.unfinished}); getting(); } catch (e) { $('page').replaceChildren(el('h1', 'Going on where it stopped'), trouble(e)); foot('Try again', resume, kinds); }
+}
+
 const left = s => s == null ? '' : s < 90 ? 'about a minute left' : s < 5400 ? `about ${Math.round(s / 60)} minutes left` : `about ${(s / 3600).toFixed(1)} hours left`;
 function getting() {
   at(3);
   const percent = el('div', '0%', 'percent'), bar = el('div', undefined, 'bar'), fill = el('i'), under = el('div', undefined, 'under'), what = el('span', 'Starting'), rate = el('span'), problem = el('p', undefined, 'warn');
   bar.append(fill); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Download'); under.append(what, rate); problem.hidden = true;
   const parts = [percent, bar, under, problem];
-  if (!pc.running) parts.push(...secret());
-  show('Getting everything', pc.running ? 'You can close this page and keep using Onyx. Come back here to see how far it is.' : 'You can use this time to choose your passcode.', ...parts);
-  foot('Next', finish, null, true);
+  if (!pc.running && !saved) parts.push(...secret());
+  show('Getting everything', pc.running ? 'You can close this page and keep using Onyx. Come back here to see how far it is.' : saved ? 'You can close this page. The download goes on, and Onyx server in the start menu brings you back.' : 'You can use this time to choose your passcode.', ...parts);
+  foot('Next', keep, null, true);
   const stop = el('button', 'Stop', 'link'); stop.onclick = async () => { stop.disabled = true; try { await ask({do: 'stop'}); } catch {} };
   $('foot').firstChild.prepend(stop);
   (async function look() {
@@ -161,7 +175,7 @@ function getting() {
     what.textContent = j.what || ''; rate.textContent = j.stage === 'getting' && j.total ? [`${gb(j.done)} of ${gb(j.total)}`, left(j.left)].filter(Boolean).join(' · ') : '';
     const broke = j.stage === 'failed' || j.stage === 'stopped';
     problem.hidden = !j.problem; problem.textContent = j.problem || '';
-    if (broke) { foot('Try again', review, null); if (!order().length) foot('Start over', kinds, null); return; }
+    if (broke) { order().every(k => chosen[k]) && order().length ? foot('Try again', review) : j.stage === 'failed' && pc.unfinished ? foot('Try again', resume, kinds) : foot('Start over', kinds); return; }
     getting.done = j.stage === 'done'; ready();
     if (getting.done) { stop.remove(); return; }
     timer = setTimeout(look, 1000);
@@ -174,7 +188,20 @@ function secret() {
   one.oninput = two.oninput = () => { passcode = one.value.length >= 8 && one.value === two.value ? one.value : ''; note.textContent = one.value && one.value.length < 8 ? 'It needs at least 8 characters.' : two.value && one.value !== two.value ? 'The two are not the same yet.' : 'You sign in with it on every device. It is only kept on this computer, and nobody can look it up for you.'; ready(); };
   return [a, one, b, two, note];
 }
-function ready() { if ($('go') && step === 3) $('go').disabled = !getting.done || !pc.running && !passcode; }
+function ready() { if ($('go') && step === 3) $('go').disabled = !getting.done || !pc.running && !saved && !passcode; }
+
+// the passcode is written down right away: whatever happens after this, it is there
+async function keep() {
+  if (!pc.running && !saved) {
+    $('go').disabled = true;
+    try {
+      const r = await (await fetch('/setup/passcode', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Setup-Code': key}, body: JSON.stringify({passcode})})).json();
+      if (r.error) throw new Error(r.error);
+      saved = true;
+    } catch (e) { $('page').append(trouble(e)); $('go').disabled = false; return; }
+  }
+  finish();
+}
 
 function again(words) {
   at(3);
@@ -201,19 +228,20 @@ async function finish() {
       if (start.getAttribute('aria-checked') === 'true') await ask({do: 'startup', on: true});
       const r = await (await fetch('/setup/go', {method: 'POST', headers: {'X-Setup-Code': key}})).json();
       if (r.error) throw new Error(r.error);
-      starting();
+      clearTimeout(timer); starting();
     } catch (e) { $('page').append(trouble(e)); $('go').disabled = false; }
   });
-  async function look(open) {
-    net.replaceChildren(el('div', open ? 'Opening the private address…' : 'Looking for Tailscale…', 'wait'));
-    const again = el('button', 'Look again', 'soft'); again.onclick = () => look();
-    try {
-      const n = await ask({do: 'network', open});
-      if (!n.here) { const p = el('p', 'Tailscale is not on this computer. Get it from '), a = el('a', 'tailscale.com/download'); a.href = 'https://tailscale.com/download'; a.target = '_blank'; a.rel = 'noreferrer'; p.append(a, ', sign in, then look again. You can also do this later.'); net.replaceChildren(p, again); }
-      else if (!n.signedIn) net.replaceChildren(el('p', 'Tailscale is here but not signed in. Sign in with its icon beside the clock, then look again.'), again);
-      else if (n.open) { const p = el('p', 'Your address: '); p.append(el('b', n.address)); net.replaceChildren(p, el('p', 'Open it on a device that is signed in to the same Tailscale account.')); }
-      else { const go = el('button', 'Let my devices in', 'soft'); go.onclick = () => look(true); net.replaceChildren(el('p', 'Tailscale is ready.'), go); }
-    } catch (e) { net.replaceChildren(trouble(e), again); }
+  async function look(open, again) {
+    clearTimeout(timer);
+    let n;
+    try { n = await ask({do: 'network', open, again}); } catch (e) { n = {problem: e.message}; }
+    if (step !== 4) return;
+    $('go').disabled = !!n.busy;
+    if (n.busy) { if (net.dataset.words !== n.busy) net.replaceChildren(el('div', n.busy, 'wait')); net.dataset.words = n.busy; timer = setTimeout(look, 1500); return; }
+    delete net.dataset.words;
+    const go = el('button', n.here ? 'Let my devices in' : 'Set up Tailscale', 'soft'); go.onclick = () => look(true);
+    if (n.open) { const p = el('p', 'Your address: '); p.append(el('b', n.address)); return net.replaceChildren(p, el('p', 'Open it on a device that has Tailscale and the same account.')); }
+    net.replaceChildren(...(n.problem ? [el('p', n.problem, 'warn')] : []), el('p', n.signedIn ? 'Tailscale is ready.' : n.here ? 'Tailscale is here. You sign in to it in your browser.' : 'This installs Tailscale, under the terms of its makers. Windows asks once, then you sign in to it in your browser.'), go);
   }
   look();
 }
@@ -224,8 +252,15 @@ function starting() {
   (async function look() {
     let s = {}; try { s = await (await fetch('/status')).json(); } catch {}
     if (s.percent) fill.style.width = s.percent + '%';
-    if (s.problem) { note.className = 'warn'; note.textContent = s.problem; }
-    if (s.needsSetup && s.power === 'on') {
+    if (s.problem) {
+      note.className = 'warn'; note.textContent = s.problem; bar.hidden = true;
+      if (!$('go')) foot('Choose another model', async () => {
+        $('go').disabled = true; $('go').textContent = 'The setup opens again';
+        try { await fetch('/setup/again', {method: 'POST'}); } catch {}
+      });
+    }
+    if (s.power === 'on' && !passcode) { location.href = '/'; return; }  // it was chosen on an earlier visit: the sign-in asks for it
+    if (s.power === 'on') {
       const r = await (await fetch('/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: key, passcode})})).json();
       if (r.ok) { sessionStorage.removeItem('setupCode'); location.href = '/?tour'; return; }
       note.className = 'warn'; note.textContent = r.error; return;
@@ -237,5 +272,10 @@ function starting() {
 (async () => {
   show('Looking at this computer', '', el('div', 'One moment', 'wait')); at(0);
   try { pc = await ask({do: 'computer'}); } catch (e) { show('Set up Onyx', '', trouble(e)); return; }
-  if (pc.job.stage === 'getting') getting(); else kinds();
+  if (pc.running || pc.again && pc.job.stage === 'none') return pc.job.stage === 'getting' ? getting() : kinds();
+  try { saved = (await (await fetch('/status')).json()).passcode === true; } catch {}
+  if (pc.job.stage === 'done' && saved) finish();
+  else if (pc.job.stage === 'getting' || pc.job.stage === 'done') getting();
+  else if (pc.unfinished) resume();
+  else kinds();
 })();

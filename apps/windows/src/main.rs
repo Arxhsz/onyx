@@ -11,6 +11,7 @@ mod drive;
 mod frame;
 mod host;
 mod icons;
+mod install;
 mod library;
 mod look;
 mod mark;
@@ -34,6 +35,7 @@ mod tidy;
 mod spell;
 #[cfg(test)]
 mod tests;
+mod update;
 mod vault;
 mod voice;
 mod win;
@@ -42,6 +44,9 @@ mod work;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    if let Some(files) = install::beside() {
+        return install::run(files); // the same program, unpacked beside install.ps1, is the installer
+    }
     if !win::first_instance() {
         return Ok(());
     }

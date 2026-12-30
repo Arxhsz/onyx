@@ -290,6 +290,8 @@ pub struct App {
     lost_at: Option<Instant>,
     pub power: Option<(String, String)>, // Onyx on the PC: off, starting, closing or waiting, and what went wrong
     pub power_percent: Option<u8>,       // how far the start is
+    pub release: Option<crate::update::Release>, // a newer Onyx that can be installed
+    pub updating: Option<Result<f32, String>>,
     pub restarting: bool,                // it comes back by itself
     pub at_work: Option<Vec<String>>,    // asked before a shutdown
     pub settings: Settings,
@@ -452,6 +454,9 @@ impl App {
         };
         win::style_window(hwnd);
         let (net, inbox) = Net::start(cc.egui_ctx.clone());
+        if crate::update::possible() && std::env::var_os("ONYX_URL").is_none() {
+            net.watch_updates();
+        }
         let (tell, local) = mpsc::channel();
         let (post, wake) = (net.clone(), cc.egui_ctx.clone());
         let computer = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC".into());
@@ -468,6 +473,8 @@ impl App {
             lost_at: None,
             power: None,
             power_percent: None,
+            release: None,
+            updating: None,
             restarting: false,
             at_work: None,
             settings,
@@ -644,6 +651,13 @@ impl App {
                 self.phase = Phase::SignIn { setup };
                 (self.online, self.lost_at, self.signing) = (false, None, false);
             }
+            Event::Update(release) => {
+                if release.is_none() {
+                    self.notice = format!("Onyx {} is the newest version.", crate::update::HERE);
+                }
+                self.release = release;
+            }
+            Event::Updating(state) => self.updating = Some(state),
             Event::AddressTaken => {
                 self.signing = false;
                 self.problem.clear();

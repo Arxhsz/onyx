@@ -1,6 +1,7 @@
 // Onyx for Linux: a window around the page of your own PC, with alerts, the microphone and an address you can change.
 const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
+const update = require('./update.js');
 
 const kept = () => path.join(app.getPath('userData'), 'onyx.json');
 const load = () => { try { return JSON.parse(fs.readFileSync(kept(), 'utf8')); } catch { return {}; } };
@@ -34,6 +35,27 @@ function open() {
   if (server) window.loadURL(server); else askAddress();
 }
 
+/** Looks for a new version. `asked`: the person wants an answer in any case. */
+let updating = false;
+async function updates(asked) {
+  if (updating || !app.isPackaged) return asked && dialog.showMessageBox(window, { message: updating ? 'The update is on its way.' : 'This Onyx runs from its code.' });
+  const mine = process.env.APPIMAGE, say = (message, detail, buttons = ['OK']) => dialog.showMessageBox(window, { message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true });
+  let release;
+  try { release = await update.look(app.getVersion(), mine ? '.AppImage' : '.deb'); } catch (problem) { return asked && say('Onyx could not look for updates', problem.message); }
+  if (!release) return asked && say(`Onyx ${app.getVersion()} is the newest version.`);
+  if (!asked && load().later === release.version) return;
+  const detail = `You have ${app.getVersion()}. ` + (mine ? 'The app opens again by itself.' : 'Your software installer opens with it, and asks for your password.');
+  if ((await say(`Onyx ${release.version} is here`, detail, ['Update', 'Later'])).response) return save({ later: release.version });
+  updating = true;
+  try {
+    const to = mine || path.join(app.getPath('downloads'), `Onyx-${release.version}.deb`);
+    await update.download(release, to, share => window.isDestroyed() || window.setProgressBar(share));
+    if (mine) { app.relaunch({ execPath: mine, args: process.argv.slice(1) }); return app.quit(); }
+    if (await shell.openPath(to)) await say('The update is downloaded', `Install it with: sudo apt install "${to}"`);
+  } catch (problem) { await say('The update did not work', problem.message); }
+  finally { updating = false; if (!window.isDestroyed()) window.setProgressBar(-1); }
+}
+
 ipcMain.handle('use', async (event, typed) => {
   if (!event.senderFrame.url.startsWith('file:')) return 'Not allowed.';
   const to = clean(String(typed));
@@ -63,13 +85,15 @@ else {
     session.defaultSession.setPermissionRequestHandler((page, what, answer, more) => answer(ours(more.requestingUrl || page.getURL()) && fine.includes(what)));
     session.defaultSession.setPermissionCheckHandler((_, what, from) => ours(from) && fine.includes(what));
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { label: 'Onyx', submenu: [{ label: 'Another computer…', click: () => askAddress() }, { label: 'About Onyx', click: () => dialog.showMessageBox(window, { message: 'Onyx ' + app.getVersion(), detail: server || 'No computer chosen yet' }) }, { type: 'separator' }, { role: 'quit' }] },
+      { label: 'Onyx', submenu: [{ label: 'Another computer…', click: () => askAddress() }, { label: 'Look for updates…', click: () => updates(true) }, { label: 'About Onyx', click: () => dialog.showMessageBox(window, { message: 'Onyx ' + app.getVersion(), detail: server || 'No computer chosen yet' }) }, { type: 'separator' }, { role: 'quit' }] },
       { role: 'editMenu' },
       { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] },
     ]));
     open();
     window.setMenuBarVisibility(false);  // Alt shows it
     window.setAutoHideMenuBar(true);
+    setTimeout(updates, 8000);
+    setInterval(updates, 6 * 3600 * 1000);
   });
   app.on('window-all-closed', () => app.quit());
 }

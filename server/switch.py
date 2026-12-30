@@ -2,7 +2,7 @@
 device can start it with a button. It uses only what Python brings along, to stay small (nothing of the server is loaded here).
 
     pythonw switch.py <Tailscale name> [--start]"""
-import ctypes, hashlib, http.server, json, math, os, subprocess, sys, threading, time, urllib.request
+import ctypes, hashlib, http.server, json, math, os, re, subprocess, sys, threading, time, urllib.request
 from http.cookies import CookieError, SimpleCookie
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -19,10 +19,22 @@ def config():
         return {}
 
 
+def set_up():
+    """Whether the setup got to its end: a model was chosen and there is a passcode. With a server.cmd of one's own nothing has to be chosen."""
+    if os.path.exists(os.path.join(ROOT, "server.cmd")):
+        return True
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return bool(json.load(f).get("hash") and config().get("kinds"))
+    except (OSError, ValueError):
+        return False
+
+
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"} | {a for a in sys.argv[1:] if not a.startswith("--")} | set(config().get("hosts", []))
 OFF, AGAIN = 75, 76  # how phone_app.py ends when somebody pressed Shut down or Restart
 TIMES = os.environ.get("ONYX_SWITCH_TIMES") or os.path.join(os.path.dirname(STATE), "onyx-start-times.json")  # how long the last starts took
 MODEL_LOG = os.path.join(ROOT, "engines", "polystrata", "coding.log")
+OWN_LOG = os.path.join(ROOT, "model.log")  # of a model that the setup page put here
 PYTHON = os.path.join(ROOT, "tools-venv", "Scripts", "python.exe")
 RELAY = os.path.join(os.path.expanduser("~"), r"AppData\Local\Programs\Python\Python311\pythonw.exe")
 if not os.path.exists(RELAY):
@@ -32,13 +44,13 @@ PAGE = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport c
 <style>body{background:#000;color:#f4f4f4;font:17px/1.5 -apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;min-height:100dvh;margin:0;text-align:center}
 button{font:600 16px inherit;border:0;border-radius:99px;padding:13px 30px;background:#fff;color:#000}button:disabled{opacity:.4}p{color:#8a8a8e}
 #r{width:min(300px,76vw);height:6px;border-radius:3px;background:#262628;margin:0 auto 26px;overflow:hidden}#f{height:100%;width:0;background:#fff;border-radius:3px;transition:width 1s linear}</style>
-<main><h1 id=t>Onyx is off</h1><p id=p>Your PC has its memory and graphics card for itself.</p><div id=r hidden><div id=f></div></div><button id=b>Start Onyx</button></main><script src=/switch.js></script></html>"""
-SCRIPT = """const $=i=>document.getElementById(i);
+<main><h1 id=t>Onyx is off</h1><p id=p>Your PC has its memory and graphics card for itself.</p><div id=r hidden><div id=f></div></div><button id=b>Start Onyx</button><p><button id=a hidden>Choose another model</button></p></main><script src=/switch.js></script></html>"""
+SCRIPT = """const $=i=>document.getElementById(i),here=['127.0.0.1','localhost'].includes(location.hostname);
 async function look(){try{const s=await(await fetch('/status')).json();if(!s.power||s.power==='on')return location.reload();
 const n=s.percent,on=s.power==='starting'&&n!=null;$('r').hidden=!on;if(on)$('f').style.width=n+'%';
-$('b').hidden=s.power!=='off';$('b').disabled=!s.loggedIn;$('t').textContent={off:'Onyx is off',starting:on?'Starting… '+n+'%':'Starting…',closing:s.restart?'Restarting…':'Shutting down…'}[s.power];
-$('p').textContent=s.problem||(s.power==='starting'?'Loading the model.':s.power==='closing'?'The open chats are being kept.':s.loggedIn?'Your PC has its memory and graphics card for itself.':'Start it from a device that is signed in.');}catch{}setTimeout(look,1000)}
-$('b').onclick=async()=>{$('b').disabled=true;await fetch('/power',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"on":true}'})};look()"""
+$('b').hidden=s.power!=='off';$('b').disabled=!s.loggedIn&&!here;$('t').textContent={off:'Onyx is off',starting:on?'Starting… '+n+'%':'Starting…',closing:s.restart?'Restarting…':'Shutting down…'}[s.power];
+$('a').hidden=!(s.problem&&s.power==='off'&&here);$('p').textContent=s.problem||(s.power==='starting'?'Loading the model.':s.power==='closing'?'The open chats are being kept.':s.loggedIn||here?'Your PC has its memory and graphics card for itself.':'Start it from a device that is signed in.');}catch{}setTimeout(look,1000)}
+$('a').onclick=async()=>{$('a').disabled=true;$('p').textContent='The setup opens in a moment.';await fetch('/setup/again',{method:'POST'});setTimeout(()=>close(),1500)};$('b').onclick=async()=>{$('b').disabled=true;await fetch('/power',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"on":true}'})};look()"""
 
 
 def launcher():
@@ -50,6 +62,44 @@ def launcher():
     except OSError:
         pass
     return (models.get(kind) or {}).get("launcher") or os.path.join(ROOT, "server.cmd")
+
+
+def from_setup(path):
+    """Whether the setup page wrote this file. Its model runs in the window itself, so when that ends the model has ended. Files from before get the
+    place for the settings of a second try."""
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+        if "rem Written by the setup of Onyx." not in text:
+            return False
+        if "%ONYX_TRY%" not in text:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text.replace(" --log-file ", " %ONYX_TRY% --log-file ", 1))
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+REASONS = [(r"unknown model architecture|unsupported model", "The engine cannot run this kind of model."),
+           (r"address already in use|couldn't bind|could not bind", "Another program uses port 8081, which the model needs."),
+           (r"out of memory|unable to allocate|failed to allocate|bad alloc|not enough memory|paging file", "This computer does not have enough free memory for the model."),
+           (r"failed to open|no such file|cannot find the (?:file|path)", "The file of the model is not there any more."),
+           (r"corrupt|invalid magic|tensor .{1,80} data is not within|failed to read", "The file of the model is damaged.")]
+
+
+def why():
+    """What the model said before it ended."""
+    try:
+        with open(OWN_LOG, "rb") as f:
+            f.seek(max(0, os.path.getsize(OWN_LOG) - 30000))
+            said = f.read().decode("utf-8", "replace")
+    except OSError:
+        said = ""
+    for sign, words in REASONS:
+        if re.search(sign, said, re.I):
+            return words
+    last = [l.strip() for l in said.splitlines() if re.search(r"error|failed", l, re.I)]
+    return "The model ended while it was starting." + (f" It said: {last[-1][-200:]}" if last else "")
 
 
 class Onyx:
@@ -73,8 +123,8 @@ class Onyx:
             with open(TIMES, encoding="utf-8") as f:
                 last = sorted(float(t) for t in json.load(f))
             return min(max(last[len(last) // 2], 5), 600)
-        except (OSError, ValueError, TypeError, IndexError):
-            return 45
+        except (OSError, ValueError, TypeError, IndexError):  # the first time: by how long it takes to read the file from the disk
+            return min(max(45, max([m.get("size") or 0 for m in (config().get("models") or {}).values()], default=0) / 3e8), 600)
 
     def took(self, seconds):
         try:
@@ -112,16 +162,20 @@ class Onyx:
             return True
         self.log_from = os.path.getsize(MODEL_LOG) if os.path.exists(MODEL_LOG) else 0
         self.began = began = time.monotonic()
-        window = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)
-        subprocess.Popen(["cmd.exe", "/c", launcher()], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=window)
-        end = time.monotonic() + 900
-        while time.monotonic() < end:
-            if self.unwanted.wait(1):
-                return False
-            if self.healthy():
-                self.took(time.monotonic() - began)
-                return True
-        self.problem = "The model did not load. Try again, or look at the model window on the PC."
+        file = launcher()
+        ours = from_setup(file)
+        # a graphics card that is full or has an old driver ends the model at once: with less room for the chat, or on the processor alone, it still answers
+        for more in ("", "-c 32768", "-c 32768 -ngl 0 --no-mmproj-offload") if ours else ("",):
+            window = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)
+            model = subprocess.Popen(["cmd.exe", "/c", file], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=window, env={**os.environ, "ONYX_TRY": more})
+            end = time.monotonic() + (2400 if ours else 900)
+            while time.monotonic() < end and not (ours and model.poll() is not None):
+                if self.unwanted.wait(1):
+                    return False
+                if self.healthy():
+                    self.took(time.monotonic() - began)
+                    return True
+        self.problem = why() if ours else "The model did not load. Try again, or look at the model window on the PC."
         return False
 
     def run(self):
@@ -174,6 +228,10 @@ class Door(http.server.BaseHTTPRequestHandler):
         host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
         return host in HOSTS and (not origin or origin.split("://", 1)[-1] == host)
 
+    def local(self):
+        """A browser on this computer itself. Tailscale passes on the other name, and `fine` has kept out the pages of others."""
+        return self.headers.get("Host", "") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
     def answer(self, code, body, kind="application/json"):
         data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
         self.send_response(code)
@@ -202,14 +260,21 @@ class Door(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(size)) if size.isdigit() and int(size) < 4096 else b""
         if not self.fine():
             return self.answer(403, {})
+        if self.path == "/setup/again":  # the model does not start: another one is chosen on the PC itself, never from another device
+            if not self.local() or onyx.power != "off" or not onyx.problem:
+                return self.answer(403, {"error": "That is only possible on the PC itself."})
+            self.answer(200, {"ok": True})
+            subprocess.Popen([sys.executable, os.path.join(ROOT, "phone", "setup_app.py"), "--again"], cwd=ROOT)
+            threading.Timer(.5, os._exit, (0,)).start()
+            return
         if self.path != "/power":
             return self.answer(503, {"error": "Onyx is off. Start it first."})
-        if not self.known():
-            return self.answer(401, {"error": "Sign in first."})
         try:
             on = json.loads(body)["on"] is True
         except (ValueError, KeyError, TypeError):
             return self.answer(400, {})
+        if not self.known() and not (on and self.local()):  # on the PC itself anybody may start it, as with the start menu
+            return self.answer(401, {"error": "Sign in first."})
         if on and onyx.power != "starting":  # pressed while it closes: it starts again right after
             onyx.wanted.set()
         elif not on and onyx.power == "starting":
@@ -267,6 +332,9 @@ def serve(start):
 http.server.ThreadingHTTPServer.allow_reuse_address = False  # on Windows two programs could otherwise share the port
 
 if __name__ == "__main__":
+    if "--start" in sys.argv and not set_up():  # the setup goes on where it was left, and starts Onyx at its end
+        subprocess.Popen([sys.executable, os.path.join(ROOT, "phone", "setup_app.py")], cwd=ROOT)
+        sys.exit()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateEventW.restype = ctypes.c_void_p
     kernel.SetEvent.argtypes = kernel.CloseHandle.argtypes = [ctypes.c_void_p]

@@ -338,6 +338,7 @@ impl App {
         }
         self.reflex_card(ui);
         self.power_card(ui);
+        self.update_card(ui);
         let words = if self.unreachable() && self.power.is_none() && !self.can_start() { "Reconnecting to your PC…".to_owned() } else { self.notice.clone() };
         if !words.is_empty() {
             let r = ui.add(egui::Label::new(RichText::new(words).size(13.).color(DIM)).sense(Sense::click()));
@@ -846,6 +847,36 @@ impl App {
                 let done = ui.ctx().animate_value_with_time(egui::Id::unique("start-bar"), p as f32 / 100., 0.9);
                 ui.painter().rect_filled(rect, 2.5, RAISED2);
                 ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * done, rect.height())), 2.5, self.accent());
+            }
+        });
+    }
+
+    /// A newer Onyx, with a button that installs it.
+    pub fn update_card(&mut self, ui: &mut Ui) {
+        let Some(release) = self.release.clone() else { return };
+        let words = match &self.updating {
+            None if crate::net::is_installed() => format!("You have {}. Onyx shuts down for a moment when the open chats are done, and nothing of yours is lost.", crate::update::HERE),
+            None => format!("You have {}. The app opens again by itself.", crate::update::HERE),
+            Some(Ok(p)) if *p < 1. => format!("Downloading… {}%", (p * 100.) as u8),
+            Some(Ok(_)) => "Installing. The app opens again by itself.".to_owned(),
+            Some(Err(problem)) => problem.clone(),
+        };
+        let idle = !matches!(self.updating, Some(Ok(_)));
+        egui::Frame::new().fill(RAISED).corner_radius(12).stroke(Stroke::new(1., LINE)).inner_margin(16).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(format!("Onyx {} is here", release.version)).font(bold(15.)));
+            ui.label(RichText::new(words).size(13.).color(DIM));
+            if idle {
+                ui.add_space(4.);
+                ui.horizontal(|ui| {
+                    if button(ui, "Update", self.accent(), Color32::BLACK, None).clicked() {
+                        self.updating = Some(Ok(0.));
+                        self.net.update(release);
+                    }
+                    if button(ui, "Later", RAISED2, TEXT, None).clicked() {
+                        (self.release, self.updating) = (None, None);
+                    }
+                });
             }
         });
     }
