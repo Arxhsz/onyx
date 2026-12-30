@@ -661,6 +661,10 @@ impl App {
                 self.release = release;
             }
             Event::Updating(state) => self.updating = Some(state),
+            Event::Updated(version) => {
+                (self.release, self.updating) = (None, None);
+                self.notice = format!("Onyx {version} is installed.");
+            }
             Event::AddressTaken => {
                 self.signing = false;
                 self.problem.clear();

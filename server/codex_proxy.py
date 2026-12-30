@@ -297,6 +297,25 @@ def plain_crash(message):
     return "The AI engine could not finish that reply. Try asking again." if CRASH.search(str(message or "")) else None
 
 
+def smash_crash(node):
+    """The raw exception can land in any string of the event: an error message, a line of text the model
+    seemed to be writing, a tool call's input. Wherever it is, replace just that string."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(v, str):
+                plain = plain_crash(v)
+                if plain:
+                    node[k] = plain
+                    return True
+            elif smash_crash(v):
+                return True
+    elif isinstance(node, list):
+        for v in node:
+            if smash_crash(v):
+                return True
+    return False
+
+
 def too_long(raw):
     """(tokens of the request, size of the context) from the model server's refusal, or None."""
     try:
@@ -880,17 +899,10 @@ class Relay(BaseHTTPRequestHandler):
                     broken = False
                     if line.startswith(b"data: {") and (CRASH.search(line.decode("utf-8", "ignore")) or names):
                         event = json.loads(line[6:])
-                        error = event.get("error") or (event.get("response") or {}).get("error") or {}
-                        plain = plain_crash(error.get("message"))
-                        if not plain and event.get("type", "").endswith(".delta") and isinstance(event.get("delta"), str):
-                            plain = plain_crash(event["delta"])
-                            if plain:
-                                event["delta"] = plain
-                        if plain:
-                            error["message"], broken = plain, True
+                        broken = smash_crash(event)
                         if names:
                             restore(event, names)
-                        if plain or names:
+                        if broken or names:
                             line = b"data: " + json.dumps(event).encode() + b"\n"
                     drafts.feed(self.headers.get("thread-id"), line)
                     self.wfile.write(line)

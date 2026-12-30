@@ -46,7 +46,7 @@ fn agent(limit: Duration) -> ureq::Agent {
 }
 
 /// The version of Onyx itself, when the installer put it on this PC. The first ones did not write it down.
-fn server() -> Option<String> {
+pub(crate) fn server() -> Option<String> {
     let folder = net::installed()?;
     let version = std::fs::read_to_string(folder.join("version.txt")).unwrap_or_default().trim().to_owned();
     Some(if number(&version).is_some() { version } else { "1.0.0".into() })

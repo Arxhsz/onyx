@@ -97,6 +97,7 @@ pub enum Event {
     SignIn { setup: bool },
     Update(Option<crate::update::Release>),
     Updating(Result<f32, String>), // how much of it is there
+    Updated(String), // the new version is up and running: the card can say so, not sit on "Installing" forever
     SignInFailed(String),
     AddressTaken,
     Progress { ticket: u64, share: f32 },
@@ -304,6 +305,11 @@ impl Net {
 
     pub fn update(&self, release: crate::update::Release) {
         self.background(move |net| {
+            if release.server {
+                // Nothing else asks Onyx to close on its own, so the installer used to sit waiting on a
+                // shutdown nobody had requested. This starts it now; open chats still finish first.
+                let _ = net.post("power", "application/json", br#"{"on":false,"when":"done"}"#);
+            }
             let shown = std::cell::Cell::new(0.);
             let done = crate::update::install(&release, |share| {
                 if share - shown.get() > 0.01 {
@@ -311,7 +317,27 @@ impl Net {
                     net.emit(Event::Updating(Ok(share.min(0.99))));
                 }
             });
+            if done.is_ok() && release.server {
+                // The server's own installer runs in its own window from here on; this app has no way to
+                // know when it is done except by watching for the new version to actually come up, which
+                // used to leave the card saying "Installing" forever even once it had long finished.
+                net.watch_installed(release.version.clone());
+            }
             Event::Updating(done.map(|()| 1.))
+        });
+    }
+
+    /// Waits for the server to come back at the version just installed, then says so instead of leaving
+    /// the update card on "Installing" forever.
+    fn watch_installed(&self, version: String) {
+        let net = self.clone();
+        std::thread::spawn(move || {
+            for _ in 0..600 {  // up to 20 minutes, the same generous window the installer itself allows
+                std::thread::sleep(Duration::from_secs(2));
+                if crate::update::server().as_deref() == Some(&*version) && net.get("status").is_ok() {
+                    return net.emit(Event::Updated(version));
+                }
+            }
         });
     }
 
