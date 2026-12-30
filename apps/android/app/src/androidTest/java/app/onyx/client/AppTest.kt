@@ -72,6 +72,10 @@ class AppTest {
         assertNotNull("the list of chats", chat)
         shot("android-list")
         chat.click()
+        Thread.sleep(2500)
+        phone.click(phone.displayWidth * 19 / 20, phone.displayHeight / 2)  // the list stays open on purpose; a tap beside it closes it
+        Thread.sleep(1500)
+        repeat(2) { phone.swipe(phone.displayWidth / 2, phone.displayHeight * 4 / 10, phone.displayWidth / 2, phone.displayHeight * 8 / 10, 20); Thread.sleep(700) }  // up to the pictures
         val tile = named("Open picture", 30000)
         assertNotNull("pictures in the chat", tile)
         shot("android-pictures")
