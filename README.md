@@ -97,4 +97,4 @@ The models run on [llama.cpp](https://github.com/ggml-org/llama.cpp), pictures o
 
 **Before you publish changes:** `python tools/privacy_check.py` finds mail addresses, personal folders, device numbers and keys. It also runs on every push.
 
-There is no licence yet, so all rights are reserved. The Geist font has its own licence, which lies beside it.
+Onyx is under the [MIT licence](LICENSE): use it, change it and share it, as long as the licence text stays with it. The Geist font has its own licence, which lies beside it.
