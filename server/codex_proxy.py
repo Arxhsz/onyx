@@ -324,6 +324,21 @@ def smash_crash(node):
     return False
 
 
+def note_rejected(status, raw, data):
+    """When the engine refuses a request, keep its shape (never the words) for the next look: request-errors.log."""
+    try:
+        body = json.loads(data) if data else {}
+        shape = {"status": status, "error": raw[:300].decode("utf-8", "ignore"), "keys": sorted(body),
+                 "tools": [{k: (v if k in ("type", "name") else "...") for k, v in t.items()} for t in body.get("tools") or [] if isinstance(t, dict)][:40],
+                 "tool_choice": body.get("tool_choice"),
+                 "input": collections.Counter(i.get("type") or i.get("role") for i in body.get("input") or [] if isinstance(i, dict)) if isinstance(body.get("input"), list) else "text",
+                 "odd": [{k: ("..." if isinstance(v, (str, list, dict)) else v) for k, v in i.items()} for i in (body.get("input") or [])[-6:] if isinstance(i, dict) and ("tool_calls" in i or "function" in i)]}
+        with open(os.path.join(os.path.dirname(COUNTS), "request-errors.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + json.dumps(shape, default=str) + "\n")
+    except Exception:
+        pass
+
+
 def too_long(raw):
     """(tokens of the request, size of the context) from the model server's refusal, or None."""
     try:
@@ -712,6 +727,7 @@ class Relay(BaseHTTPRequestHandler):
             raw = reply.read()
             size = too_long(raw) if body and isinstance(body.get("input"), list) else None
             if attempt == 5 or not size or not make_room(body, size[0] - size[1] + SPARE):
+                note_rejected(reply.status, raw, data)
                 return urllib.error.HTTPError(UPSTREAM + self.path, reply.status, reply.reason, reply.headers, io.BytesIO(raw))
             data = json.dumps(body).encode()
 
