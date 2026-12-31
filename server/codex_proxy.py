@@ -184,6 +184,18 @@ class Counts:
 counts = Counts()
 
 
+def plain_choice(body):
+    """llama-server wants {"type":"function","function":{"name":..}} and otherwise throws "key 'function' not found".
+    Runs again after the steering step in flow.py, which forces a tool in the other form."""
+    choice = body.get("tool_choice")
+    if isinstance(choice, dict):
+        name = choice.get("name") or (choice.get("function") or {}).get("name")
+        if choice.get("namespace") and name:
+            name = choice["namespace"].rstrip("_") + SEP + name
+        known = {t.get("name") for t in body.get("tools") or []}
+        body["tool_choice"] = {"type": "function", "function": {"name": name}} if choice.get("type") == "function" and name in known else "auto"
+
+
 def flatten(body):
     names, tools = {}, []
     for t in body.get("tools") or []:
@@ -197,14 +209,7 @@ def flatten(body):
                 tools.append({**f, "name": flat})
     if "tools" in body:
         body["tools"] = tools
-    choice = body.get("tool_choice")
-    if isinstance(choice, dict):
-        # llama-server wants {"type":"function","function":{"name":..}} and otherwise throws "key 'function' not found"
-        name = choice.get("name") or (choice.get("function") or {}).get("name")
-        if choice.get("namespace") and name:
-            name = choice["namespace"].rstrip("_") + SEP + name
-        known = {t.get("name") for t in tools}
-        body["tool_choice"] = {"type": "function", "function": {"name": name}} if choice.get("type") == "function" and name in known else "auto"
+    plain_choice(body)
     items = body.get("input")
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
@@ -672,6 +677,7 @@ class Relay(BaseHTTPRequestHandler):
                 return flatten(b)
             turn = flow.Turn(body, self.headers.get("thread-id", ""), UPSTREAM, step, is_compacting(body))
             names = turn.names
+            plain_choice(body)
             if found is not None:
                 found += [("tools", json.dumps(t)) for t in body.get("tools") or [] if t.get("type") == "function"]
             data = json.dumps(body).encode()
