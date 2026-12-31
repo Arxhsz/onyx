@@ -271,6 +271,26 @@ def public(address):
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
+def own_addresses():
+    try:
+        return {i[4][0].split("%")[0] for i in socket.getaddrinfo(socket.gethostname(), None)}
+    except OSError:
+        return set()
+
+
+def reachable(address):
+    """Open internet plus the user's home network and Tailscale devices (a NAS, a router page). Never this PC
+    itself, link-local (cloud metadata lives there), or anything that is not a normal address."""
+    if public(address):
+        return True
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if ip.version == 6:
+        ip = ip.ipv4_mapped or ip
+    if address.split("%")[0] in own_addresses() or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        return False
+    return ip.is_private or ip in ipaddress.ip_network(((100 << 24) | (64 << 16), 10))  # shared address space, which Tailscale uses
+
+
 def words(text, most=90):
     """Text of a page, safe to show inside one of our own sentences."""
     text = re.sub(r"[\s\x00-\x1f\u200b-\u200f\u202a-\u202e\u2060-\u2069“”\"]+", " ", str(text or "")).strip()
@@ -479,8 +499,8 @@ class Proxy:
             addresses = ["127.0.0.1", "::1"]
         else:
             addresses = await self.lookup(host, port)
-            if not addresses or not all(public(a) for a in addresses):
-                self.refuse(host, f"{host} is on a private network. The browser only opens public addresses.")
+            if not addresses or not all(reachable(a) for a in addresses):
+                self.refuse(host, f"{host} is not an address the browser may open (this PC, link-local and reserved addresses are closed).")
         for n, a in enumerate(addresses):  # exactly the address that was checked
             try:
                 return await asyncio.wait_for(asyncio.open_connection(a, port, limit=1 << 17), 15)

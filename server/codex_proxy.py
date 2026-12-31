@@ -197,6 +197,14 @@ def flatten(body):
                 tools.append({**f, "name": flat})
     if "tools" in body:
         body["tools"] = tools
+    choice = body.get("tool_choice")
+    if isinstance(choice, dict):
+        # llama-server wants {"type":"function","function":{"name":..}} and otherwise throws "key 'function' not found"
+        name = choice.get("name") or (choice.get("function") or {}).get("name")
+        if choice.get("namespace") and name:
+            name = choice["namespace"].rstrip("_") + SEP + name
+        known = {t.get("name") for t in tools}
+        body["tool_choice"] = {"type": "function", "function": {"name": name}} if choice.get("type") == "function" and name in known else "auto"
     items = body.get("input")
     for i, item in enumerate(items if isinstance(items, list) else []):
         if not isinstance(item, dict):
@@ -920,10 +928,18 @@ class Relay(BaseHTTPRequestHandler):
                 drafts.over(self.headers.get("thread-id"))
             else:
                 raw = up.read()
-                if names:
-                    obj = json.loads(raw)
-                    restore(obj, names)
-                    raw = json.dumps(obj).encode()
+                if names or CRASH.search(raw.decode("utf-8", "ignore")):
+                    try:
+                        obj = json.loads(raw)
+                    except ValueError:
+                        obj = None
+                    if obj is not None:
+                        smash_crash(obj)
+                        if names:
+                            restore(obj, names)
+                        raw = json.dumps(obj).encode()
+                    elif CRASH.search(raw.decode("utf-8", "ignore")):
+                        raw = plain_crash("json.exception").encode()  # a plain-text error body
                 self.wfile.write(raw)
 
 
