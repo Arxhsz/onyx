@@ -202,8 +202,8 @@ class Onyx:
         # a graphics card that is full or has an old driver ends the model at once: with less room for the chat, or on the processor alone, it still answers
         blinded = None
         # -ub: large pieces are read much faster by a graphics card that does not hold the whole model. -b: no larger than that, so that a reply can
-        # be stopped soon and the app sees how far it is. -cram: what was read of other chats stays in memory
-        tries = [f"{'-b 1024 -ub 1024' if wide() else '-b 512'} -cram 3072 -ctxcp 10", "-b 512 -c 32768", "-b 512 -c 32768 -ngl 0 --no-mmproj-offload"] if ours else [""]
+        # be stopped soon and the app sees how far it is. -cram: what was read of other chats stays in memory. -ctk/-ctv: the chat memory in 8 bits, twice the room
+        tries = [f"{'-b 1024 -ub 1024' if wide() else '-b 512'} -cram 3072 -ctxcp 10 -ctk q8_0 -ctv q8_0 -fa on", "-b 512 -c 32768", "-b 512 -c 32768 -ngl 0 --no-mmproj-offload"] if ours else [""]
         while tries:
             more = tries.pop(0)
             window = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)

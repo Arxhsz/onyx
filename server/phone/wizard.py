@@ -919,8 +919,22 @@ class Wizard:
     def context(m, pc):
         """How much of a chat the model can keep in mind. More needs more memory."""
         left = pc["memory"] + (pc["cards"][0]["memory"] if pc["cards"] else 0) - m["size"] - 7 * GB
-        most = 131072 if left > 14 * GB else 65536 if left > 6 * GB else ROOM
+        # the model keeps its memory of the chat in 8 bits instead of 16 (switch.py), which holds twice as much in the same room
+        most = 262144 if left > 14 * GB else 131072 if left > 6 * GB else 2 * ROOM
         return min(most, m["context"] or most)
+
+    @staticmethod
+    def set_context(size):
+        """Gives every model the chat memory of this size at once, in the files that start it and in Codex's profile. Takes effect when the model starts again."""
+        config = load()
+        for kind, m in (config.get("models") or {}).items():
+            if m.get("file"):
+                m["context"] = size
+                Wizard.launcher(kind, m, size)
+        config["context"] = min(m["context"] for m in config["models"].values() if m.get("context"))
+        profile.write(config, ROOT)
+        save(config)
+        return config["context"]
 
     @staticmethod
     def launcher(kind, m, context):
